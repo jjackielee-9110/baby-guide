@@ -15,7 +15,7 @@ const Store = (() => {
   async function rpc(fn, args) {
     const r = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}` },
+      headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey, ...(cfg.supabaseAnonKey.startsWith('eyJ') ? { Authorization: `Bearer ${cfg.supabaseAnonKey}` } : {}) }, // 신형 publishable key는 JWT가 아니므로 Bearer 생략
       body: JSON.stringify(args),
     });
     if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`);
