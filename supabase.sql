@@ -2,7 +2,7 @@
 -- Supabase 대시보드 → SQL Editor → 전체 붙여넣기 → Run (1회만)
 -- 보안 모델: 테이블은 RLS로 직접 접근을 막고, 가족코드를 아는 사람만 아래 함수로 읽고 쓴다.
 
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists families (
   id uuid primary key default gen_random_uuid(),
@@ -40,7 +40,7 @@ alter table tasks enable row level security;
 revoke all on families, events, tasks from anon, authenticated;
 
 create or replace function _fid(p_code text) returns uuid
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare v uuid;
 begin
   select id into v from families where code = upper(p_code);
@@ -49,7 +49,7 @@ begin
 end $$;
 
 create or replace function create_family(p_baby_name text, p_birth_date date, p_due_date date) returns text
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare c text;
 begin
   loop
@@ -61,20 +61,20 @@ begin
 end $$;
 
 create or replace function get_family(p_code text) returns json
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public, extensions as $$
   select json_build_object('baby_name', baby_name, 'birth_date', birth_date, 'due_date', due_date)
   from families where code = upper(p_code);
 $$;
 
 create or replace function update_family(p_code text, p_baby_name text, p_birth_date date, p_due_date date) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 begin
   update families set baby_name = p_baby_name, birth_date = p_birth_date, due_date = p_due_date where id = _fid(p_code);
   return get_family(p_code);
 end $$;
 
 create or replace function upsert_event(p_code text, p_id uuid, p_type text, p_data jsonb, p_t timestamptz, p_t_end timestamptz, p_by text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare f uuid := _fid(p_code);
 begin
   insert into events(id, family_id, type, data, t, t_end, by_name, deleted, updated_at)
@@ -85,19 +85,19 @@ begin
 end $$;
 
 create or replace function delete_event(p_code text, p_id uuid) returns void
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public, extensions as $$
   update events set deleted = true, updated_at = clock_timestamp() where id = p_id and family_id = _fid(p_code);
 $$;
 
 create or replace function list_changes(p_code text, p_since timestamptz) returns setof json
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public, extensions as $$
   select json_build_object('id', id, 'type', type, 'data', data, 't', t, 't_end', t_end, 'by_name', by_name, 'deleted', deleted, 'updated_at', updated_at)
   from events where family_id = _fid(p_code) and updated_at > p_since
   order by updated_at limit 1000;
 $$;
 
 create or replace function set_task(p_code text, p_key text, p_done boolean, p_by text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare f uuid := _fid(p_code);
 begin
   if p_done then
@@ -109,7 +109,7 @@ begin
 end $$;
 
 create or replace function list_tasks(p_code text) returns setof json
-language sql security definer set search_path = public as $$
+language sql security definer set search_path = public, extensions as $$
   select json_build_object('key', key, 'done_at', done_at, 'by_name', by_name) from tasks where family_id = _fid(p_code);
 $$;
 
@@ -117,3 +117,8 @@ revoke execute on function _fid(text) from public, anon, authenticated;
 grant execute on function create_family(text, date, date), get_family(text), update_family(text, text, date, date),
   upsert_event(text, uuid, text, jsonb, timestamptz, timestamptz, text), delete_event(text, uuid),
   list_changes(text, timestamptz), set_task(text, text, boolean, text), list_tasks(text) to anon;
+
+-- API 스키마 캐시 새로고침
+notify pgrst, 'reload schema';
+
+select 'OK: 육아 가이드 DB 준비 완료' as result;
