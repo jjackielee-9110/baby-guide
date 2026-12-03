@@ -62,6 +62,7 @@ function evDetail(e) {
 let tab = localStorage.getItem('bg.tab') || 'today';
 let logDay = ymd(new Date());
 let guideCat = 'all', guideAgeOnly = true, guideQ = '';
+let guideMode = 'month', monthSel = null;
 let schedFilter = 'all';
 const S = () => Store.state;
 const fam = () => S().family || {};
@@ -183,6 +184,8 @@ function viewToday() {
     // 이번 달 가이드
     const am = ageMonthsFloat(b);
     const g = GUIDE.filter(x => am >= x.age[0] && am < x.age[1]).sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0)).slice(0, 3);
+    const MM = MONTHS[monthIndexFor(b)];
+    html += `<button class="card mlink" data-gotomonth="1"><b>📅 ${h(MM.title)} 가이드</b><span class="muted sm">${h(MM.theme)} — 발달·수면·먹기·놀이·챙길 일 보기 ›</span></button>`;
     html += `<section class="card"><h2>지금 월령에 읽어둘 것</h2>${g.map(x => `<button class="link-row" data-guide="${x.id}"><b>${h(x.title)}</b><span class="muted sm">${h(x.sum)}</span></button>`).join('')}</section>`;
   }
   html += `<button class="redbtn" data-tab="guide" data-red="1">🚨 이럴 땐 바로 병원 — 위험 신호 보기</button>`;
@@ -316,8 +319,46 @@ function timelineSVG(items) {
   </svg></div>`;
 }
 
+/* ───── 월령별 가이드 ───── */
+function monthIndexFor(b) {
+  if (!b) return 0;
+  const am = ageMonthsFloat(b);
+  let idx = 0; MONTHS.forEach((x, i) => { if (am >= x.m) idx = i; });
+  return idx;
+}
+function viewMonths() {
+  const b = birth();
+  const cur = monthIndexFor(b);
+  const i = monthSel ?? cur;
+  const M = MONTHS[i];
+  const msDone = M.ms.filter((_, k) => S().tasks[`ms-${M.m}-${k}`]).length;
+  const pct = M.ms.length ? msDone / M.ms.length : 0;
+  const ring = M.ms.length ? `<svg viewBox="0 0 44 44" class="ring"><circle cx="22" cy="22" r="18" class="rbg"/><circle cx="22" cy="22" r="18" class="rfg" stroke-dasharray="${(pct * 113.1).toFixed(1)} 113.1" transform="rotate(-90 22 22)"/><text x="22" y="26" text-anchor="middle">${msDone}/${M.ms.length}</text></svg>` : '';
+  const sec = (icon, t, body) => `<div class="msec"><div class="mh">${icon} ${t}</div>${body}</div>`;
+  const ul = arr => `<ul>${arr.map(x => `<li>${h(x)}</li>`).join('')}</ul>`;
+  return `<div class="mstrip">${MONTHS.map((x, k) => `<button class="mchip ${k === i ? 'on' : ''} ${k === cur && b ? 'cur' : ''}" data-msel="${k}">${x.m}${k === cur && b ? '<i>지금</i>' : ''}</button>`).join('')}</div>
+  <section class="card month">
+    <div class="mtop"><div class="grow"><h2>${h(M.title)}</h2><p class="sum">${h(M.theme)}</p></div>${ring}</div>
+    ${M.ms.length ? sec('🌱', '발달 이정표 <small>(CDC 2022: 이 월령 아이 75% 이상이 하는 것 — 보이면 체크, 가족과 공유)</small>', M.ms.map((t, k) => checkRow(`ms-${M.m}-${k}`, t)).join('')) : sec('🌱', '발달', '<p class="muted sm">이 시기는 공식 체크 시점(2·4·6·9·12·15·18·24개월) 사이입니다. 앞뒤 달의 이정표를 참고하세요.</p>')}
+    ${sec('😴', '수면', `<p>${h(M.sleep)}</p>`)}
+    ${sec('🍼', '먹기', `<p>${h(M.feed)}</p>`)}
+    ${sec('🧸', '놀이·상호작용', ul(M.play))}
+    ${sec('📌', '이 시기에 챙길 일', ul(M.todo))}
+    ${sec('🚩', '이럴 땐 상담', ul(M.watch))}
+    <div class="mtip">💡 ${h(M.tip)}</div>
+    ${M.src.map(s => SRC[s] ? `<a class="src sm" href="${SRC[s].u}" target="_blank" rel="noopener">출처: ${h(SRC[s].t)}</a>` : '').join('')}
+    <div class="conf">발달 이정표·수면·분유량: 원문 확인 90% · 놀이·팁: 일반적 권고 기반 80%</div>
+  </section>
+  <div class="daynav"><button class="btn sm ghost" data-msel="${Math.max(0, i - 1)}" ${i === 0 ? 'disabled' : ''}>◀ 이전 달</button><button class="btn sm ghost" data-msel="${Math.min(MONTHS.length - 1, i + 1)}" ${i === MONTHS.length - 1 ? 'disabled' : ''}>다음 달 ▶</button></div>`;
+}
+
 /* ───── 가이드 ───── */
 function viewGuide() {
+  const modeBar = `<div class="seg mode"><label><input type="radio" name="gm" value="month" ${guideMode === 'month' ? 'checked' : ''}><span>📅 월령별</span></label><label><input type="radio" name="gm" value="topic" ${guideMode === 'topic' ? 'checked' : ''}><span>📚 주제별</span></label></div>`;
+  if (guideMode === 'month' && !window.__openRed && !window.__openGuide) return modeBar + viewMonths();
+  return modeBar + viewTopics();
+}
+function viewTopics() {
   const b = birth();
   const am = b ? ageMonthsFloat(b) : 0;
   const q = guideQ.trim();
@@ -482,10 +523,13 @@ function afterRender() {
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.edit]; openSheet(e.type, e); });
   v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { logDay = ymd(addAge(parseYMD(logDay), { d: +b.dataset.day })); render(); });
   v.querySelectorAll('[data-schedall]').forEach(b => b.onclick = () => { window.__schedAll = true; render(); });
+  v.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { monthSel = +b.dataset.msel; render(); window.scrollTo(0, 0); });
+  v.querySelectorAll('input[name=gm]').forEach(r => r.onchange = () => { guideMode = r.value; window.__openRed = false; window.__openGuide = null; render(); });
   v.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { schedFilter = b.dataset.sf; render(); });
   v.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { guideCat = b.dataset.gc; render(); });
-  v.querySelectorAll('[data-guide]').forEach(b => b.onclick = () => { window.__openGuide = b.dataset.guide; guideAgeOnly = false; guideCat = 'all'; setTab('guide'); setTimeout(() => $('#g-' + b.dataset.guide)?.scrollIntoView({ behavior: 'smooth' }), 50); });
-  v.querySelectorAll('[data-red]').forEach(b => b.onclick = () => { window.__openRed = true; setTab('guide'); });
+  v.querySelectorAll('[data-guide]').forEach(b => b.onclick = () => { window.__openGuide = b.dataset.guide; guideMode = 'topic'; guideAgeOnly = false; guideCat = 'all'; setTab('guide'); setTimeout(() => $('#g-' + b.dataset.guide)?.scrollIntoView({ behavior: 'smooth' }), 50); });
+  v.querySelectorAll('[data-gotomonth]').forEach(b => b.onclick = () => { guideMode = 'month'; monthSel = null; window.__openGuide = null; window.__openRed = false; setTab('guide'); });
+  v.querySelectorAll('[data-red]').forEach(b => b.onclick = () => { window.__openRed = true; guideMode = 'topic'; setTab('guide'); });
   const gq = $('#gq'); if (gq) gq.oninput = () => { guideQ = gq.value; const pos = gq.selectionStart; render(); const n = $('#gq'); n.focus(); n.setSelectionRange(pos, pos); };
   const ga = $('#gage'); if (ga) ga.onchange = () => { guideAgeOnly = ga.checked; render(); };
   // 설정
