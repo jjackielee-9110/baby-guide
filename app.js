@@ -1,0 +1,521 @@
+/* 육아 가이드 앱 — UI */
+(() => {
+const $ = s => document.querySelector(s);
+const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAY = 86400000;
+
+/* ───── 날짜 유틸 ───── */
+const parseYMD = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addAge = (base, a) => new Date(base.getFullYear(), base.getMonth() + (a.m || 0), base.getDate() + (a.d || 0));
+const fmtMD = d => `${d.getMonth() + 1}/${d.getDate()}`;
+const fmtYMD = d => `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+const fmtHM = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const toLocalInput = iso => { const d = new Date(iso); return `${ymd(d)}T${fmtHM(d)}`; };
+const fromLocalInput = v => new Date(v).toISOString();
+const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); if (m < 1) return '방금'; if (m < 60) return `${m}분 전`; const hh = Math.floor(m / 60); return hh < 24 ? `${hh}시간 ${m % 60}분 전` : `${Math.floor(hh / 24)}일 전`; };
+const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${m % 60}분`; };
+function ageMonthsFloat(birth, at = new Date()) { return (at - birth) / (DAY * 30.4375); }
+function ageText(birth, now = new Date()) {
+  const days = Math.floor((startOfDay(now) - birth) / DAY);
+  if (days < 0) return `출생 D${days}`;
+  let m = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
+  if (now.getDate() < birth.getDate()) m--;
+  const rem = Math.floor((startOfDay(now) - addAge(birth, { m })) / DAY);
+  return `D+${days} (${days + 1}일째) · ${m}개월 ${rem}일`;
+}
+
+/* ───── 기록 유형 ───── */
+const TYPES = {
+  formula: { icon: '🍼', label: '분유', fields: ['ml'] },
+  breast: { icon: '🤱', label: '모유', fields: ['side'], timer: true },
+  pumped: { icon: '🥛', label: '유축모유', fields: ['ml'] },
+  sleep: { icon: '😴', label: '수면', timer: true },
+  diaper: { icon: '🧷', label: '기저귀', fields: ['kind', 'color'] },
+  bath: { icon: '🛁', label: '목욕' },
+  nail: { icon: '✂️', label: '손톱' },
+  temp: { icon: '🌡️', label: '체온', fields: ['c'] },
+  med: { icon: '💊', label: '약', fields: ['med', 'dose'] },
+  growth: { icon: '📏', label: '성장', fields: ['kg', 'cm', 'head'] },
+  memo: { icon: '📝', label: '메모' },
+};
+const KIND = { pee: '소변', poo: '대변', both: '소변+대변' };
+const COLOR = { normal: '정상(노랑·갈색·녹색)', pale: '흰색·회색·연노랑 ⚠️', red: '빨강·검정 ⚠️', watery: '묽음·물설사' };
+const SIDE = { L: '왼쪽', R: '오른쪽', B: '양쪽' };
+
+function evDetail(e) {
+  const d = e.data || {};
+  const parts = [];
+  if (e.type === 'formula' || e.type === 'pumped') parts.push(d.ml ? `${d.ml} ml` : '');
+  if (e.type === 'breast') parts.push(SIDE[d.side] || '');
+  if (TYPES[e.type]?.timer) parts.push(e.t_end ? dur(Date.parse(e.t_end) - Date.parse(e.t)) : '진행 중');
+  if (e.type === 'diaper') { parts.push(KIND[d.kind] || ''); if (d.color && d.color !== 'normal') parts.push(COLOR[d.color]); }
+  if (e.type === 'temp') parts.push(d.c ? `${d.c}℃` : '');
+  if (e.type === 'med') parts.push([d.med, d.dose].filter(Boolean).join(' '));
+  if (e.type === 'growth') parts.push([d.kg && `${d.kg}kg`, d.cm && `${d.cm}cm`, d.head && `두위 ${d.head}cm`].filter(Boolean).join(' · '));
+  if (d.note) parts.push(d.note);
+  return parts.filter(Boolean).join(' · ');
+}
+
+/* ───── 앱 상태 ───── */
+let tab = localStorage.getItem('bg.tab') || 'today';
+let logDay = ymd(new Date());
+let guideCat = 'all', guideAgeOnly = true, guideQ = '';
+let schedFilter = 'all';
+const S = () => Store.state;
+const fam = () => S().family || {};
+const birth = () => parseYMD(fam().birth_date);
+const base = () => birth() || parseYMD(fam().due_date);
+const born = () => !!birth() && birth() <= new Date();
+
+/* ───── 렌더 ───── */
+function render() {
+  if (!S().family) return renderOnboarding();
+  if (!S().me) return renderAskName();
+  $('#nav').hidden = false;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  renderHeader();
+  const v = { today: viewToday, log: viewLog, sched: viewSchedule, guide: viewGuide, settings: viewSettings }[tab] || viewToday;
+  const open = new Set([...document.querySelectorAll('#view details[open]')].map(d => d.id).filter(Boolean));
+  $('#view').innerHTML = v();
+  open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
+  afterRender();
+}
+
+function renderHeader() {
+  const f = fam();
+  const b = birth();
+  let sub = '';
+  if (b) sub = ageText(b);
+  else if (f.due_date) { const dd = Math.ceil((parseYMD(f.due_date) - startOfDay(new Date())) / DAY); sub = `출산예정일 ${fmtYMD(parseYMD(f.due_date))} · D-${dd}`; }
+  const st = Store.status();
+  const sync = !st.remote ? '<span class="pill gray" title="이 기기에만 저장 중">기기 저장</span>'
+    : st.lastError ? '<span class="pill red" title="동기화 오류">오프라인</span>'
+    : st.pending ? `<span class="pill amber">전송 대기 ${st.pending}</span>` : '<span class="pill green">공유 중</span>';
+  $('#hdr').innerHTML = `<div><div class="hname">${h(f.baby_name || '우리 아기')}</div><div class="hsub">${h(sub)}</div></div>${sync}`;
+}
+
+/* ── 진행 중 타이머 ── */
+function running() { return Store.events().filter(e => TYPES[e.type]?.timer && !e.t_end); }
+function runningBanner() {
+  return running().map(e => `<div class="banner"><span>${TYPES[e.type].icon} ${TYPES[e.type].label}${e.data?.side ? ' ' + SIDE[e.data.side] : ''} 중 · ${dur(Date.now() - Date.parse(e.t))}</span><button class="btn sm" data-stop="${e.id}">종료</button></div>`).join('');
+}
+
+/* ───── 오늘 ───── */
+const PREBIRTH = [
+  { key: 'pre-carseat', name: '카시트 설치 (퇴원 때부터 필요)' },
+  { key: 'pre-crib', name: '아기 침대: 단단하고 평평한 매트리스, 베개·범퍼·인형 없이', src: 'safeSleep' },
+  { key: 'pre-sleepsack', name: '수면조끼(속싸개 대신 이불 X)' },
+  { key: 'pre-thermo', name: '체온계 (귀/항문)' },
+  { key: 'pre-vitd', name: '비타민D 드롭 구매 (모유수유 시 첫 며칠부터 400 IU)', src: 'vitD' },
+  { key: 'pre-ped', name: '집 근처 소아청소년과 정하기 (영유아검진·접종 지정기관 확인)' },
+  { key: 'pre-docs', name: '출생신고 서류·절차 확인 (출생 후 1개월 이내)', src: 'birthReg' },
+  { key: 'pre-share', name: '배우자·이모님 폰에 이 앱 설치 (설정 → 초대 링크)' },
+  { key: 'pre-redflag', name: '위험 신호 7가지 같이 읽어두기 (가이드 탭 맨 위)' },
+];
+
+function windowItems() {
+  const b = base(); if (!b) return [];
+  const all = [
+    ...VACCINES.map(v => ({ ...v, kind: 'vax', conf: 90 })),
+    ...CHECKUPS.map(c => ({ ...c, kind: 'check', conf: 95 })),
+    ...MILESTONE_TASKS.map(t => ({ ...t, kind: 'task' })),
+  ];
+  const GN = { '2m': '2개월 접종', '4m': '4개월 접종', '6m': '6개월 접종', '12m': '12~15개월 접종', '4y': '만 4~6세 접종' };
+  const out = [], groups = {};
+  for (const it0 of all) {
+    const it = { ...it0, start: addAge(b, it0.w[0]), end: addAge(b, it0.w[1]), done: S().tasks[it0.key] };
+    if (!it.group) { out.push(it); continue; }
+    let g = groups[it.group];
+    if (!g) { g = groups[it.group] = { key: 'grp-' + it.group, kind: 'vax', name: GN[it.group], members: [], start: it.start, end: it.end, conf: 90 }; out.push(g); }
+    g.members.push(it);
+    if (it.end > g.end) g.end = it.end;
+  }
+  for (const g of Object.values(groups)) {
+    const req = g.members.filter(m => !m.optional);
+    g.done = req.every(m => m.done) ? req[0].done : null;
+    g.name = `${g.name} (${g.members.length}종)`;
+    g.note = g.members.map(m => `• ${m.name}${m.note ? ' — ' + m.note : ''}`).join('\n');
+    g.keys = g.members.map(m => m.key).join(',');
+  }
+  return out.sort((a, b2) => a.start - b2.start);
+}
+
+function viewToday() {
+  const now = new Date(), today = startOfDay(now), key = ymd(today);
+  let html = runningBanner();
+  if (!born()) {
+    html += `<section class="card"><h2>출생 전 준비</h2><p class="muted">출생일을 입력하면(설정) 접종·검진·매일 할 일이 자동으로 바뀝니다.</p>
+      ${PREBIRTH.map(p => checkRow(p.key, p.name, '', p.src)).join('')}</section>`;
+  } else {
+    // 최근 상태 요약
+    const ev = Store.events();
+    const lastOf = types => ev.find(e => types.includes(e.type));
+    const lf = lastOf(['formula', 'breast', 'pumped']), ld = lastOf(['diaper']), ls = lastOf(['sleep']);
+    html += `<section class="stats3">
+      ${statTile('🍼', '마지막 수유', lf ? ago(lf.t) : '기록 없음', lf ? evDetail(lf) : '')}
+      ${statTile('🧷', '마지막 기저귀', ld ? ago(ld.t) : '기록 없음', ld ? evDetail(ld) : '')}
+      ${statTile('😴', '마지막 수면', ls ? (ls.t_end ? ago(ls.t_end) + ' 깸' : '자는 중') : '기록 없음', ls ? evDetail(ls) : '')}
+    </section>`;
+    html += `<div class="quick">${['formula', 'breast', 'sleep', 'diaper'].map(t => `<button class="qbtn" data-new="${t}"><span>${TYPES[t].icon}</span>${TYPES[t].label}</button>`).join('')}</div>`;
+  }
+
+  // 일정 (접종·검진·할 일)
+  const soon = windowItems().filter(it => !it.done && !it.optional && it.start <= addAge(today, { d: 14 }) && it.end >= addAge(today, { d: -90 }));
+  if (soon.length) {
+    html += `<section class="card"><h2>다가오는 일정 <small>2주 이내·지남</small></h2>${soon.map(schedRow).join('')}</section>`;
+  }
+
+  if (born()) {
+    const b = birth();
+    const daily = DAILY.filter(d => today >= addAge(b, d.from) && today < addAge(b, d.to));
+    html += `<section class="card"><h2>오늘 매일 할 일 <small>${fmtMD(today)}</small></h2>${daily.map(d => checkRow(`${d.key}@${key}`, d.name, d.note, d.src?.[0], d.conf)).join('')}</section>`;
+
+    // 기록 기반 알림
+    const nudges = NUDGES.filter(n => today >= addAge(b, n.from)).map(n => {
+      const last = Store.events().find(e => e.type === n.type);
+      const days = last ? Math.floor((today - startOfDay(new Date(last.t))) / DAY) : null;
+      return { ...n, last, days, due: days === null || days >= n.everyDays };
+    }).filter(n => n.due);
+    if (nudges.length) html += `<section class="card"><h2>해줄 때가 됐어요</h2>${nudges.map(n => `<div class="row"><div class="grow"><b>${TYPES[n.type].icon} ${n.name}</b><div class="muted sm">${n.last ? `마지막 ${n.days}일 전` : '아직 기록 없음'} · ${h(n.note)}</div></div><button class="btn sm" data-quick="${n.type}">했어요</button></div>`).join('')}</section>`;
+
+    // 이번 달 가이드
+    const am = ageMonthsFloat(b);
+    const g = GUIDE.filter(x => am >= x.age[0] && am < x.age[1]).sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0)).slice(0, 3);
+    html += `<section class="card"><h2>지금 월령에 읽어둘 것</h2>${g.map(x => `<button class="link-row" data-guide="${x.id}"><b>${h(x.title)}</b><span class="muted sm">${h(x.sum)}</span></button>`).join('')}</section>`;
+  }
+  html += `<button class="redbtn" data-tab="guide" data-red="1">🚨 이럴 땐 바로 병원 — 위험 신호 보기</button>`;
+  return html;
+}
+
+function statTile(icon, label, big, small) {
+  return `<div class="tile"><div class="tl">${icon} ${label}</div><div class="tb">${h(big)}</div><div class="ts">${h(small)}</div></div>`;
+}
+
+function checkRow(key, name, note, src, conf) {
+  const done = S().tasks[key];
+  return `<label class="row check ${done ? 'done' : ''}"><input type="checkbox" data-task="${h(key)}" ${done ? 'checked' : ''}>
+    <div class="grow"><b>${h(name)}</b>${note ? `<div class="muted sm">${h(note)}</div>` : ''}
+    ${done ? `<div class="by sm">✓ ${h(done.by_name || '')} ${fmtHM(new Date(done.done_at))}</div>` : ''}
+    ${src && SRC[src] ? `<a class="src sm" href="${SRC[src].u}" target="_blank" rel="noopener">출처: ${h(SRC[src].t)}</a>` : ''}</div></label>`;
+}
+
+function schedRow(it) {
+  const today = startOfDay(new Date());
+  const dd = Math.round((it.start - today) / DAY);
+  let badge;
+  if (it.done) badge = '<span class="pill green">완료</span>';
+  else if (today > it.end) badge = '<span class="pill red">기간 지남</span>';
+  else if (today >= it.start) badge = '<span class="pill amber">지금</span>';
+  else badge = `<span class="pill gray">D-${dd}</span>`;
+  const icon = { vax: '💉', check: '🩺', task: '📌' }[it.kind];
+  const range = +it.start === +it.end ? fmtYMD(it.start) : `${fmtYMD(it.start)} ~ ${fmtYMD(it.end)}`;
+  const srcs = it.kind === 'vax' ? ['nip', 'ddm'] : it.kind === 'check' ? ['checkup'] : (it.src || []);
+  const conf = it.kind === 'vax' ? `<span class="conf">[확인필요] 90% · ${h(VAX_NOTE)}</span>` : it.conf && it.conf < 95 ? `<span class="conf">확신도 ${it.conf}%</span>` : '';
+  return `<details class="sched ${it.done ? 'done' : ''}" id="s-${it.key}"><summary><input type="checkbox" ${it.keys ? `data-tasks="${it.keys}"` : `data-task="${it.key}"`} ${it.done ? 'checked' : ''}>
+      <span class="grow">${icon} ${h(it.name)}<br><span class="muted sm">${range}</span></span>${badge}</summary>
+    <div class="det">${it.note ? `<p class="pre">${h(it.note)}</p>` : ''}${conf}
+      ${srcs.map(s => `<a class="src sm" href="${SRC[s].u}" target="_blank" rel="noopener">출처: ${h(SRC[s].t)}</a>`).join('')}
+      ${it.done ? `<p class="by sm">✓ ${h(it.done.by_name || '')} · ${fmtYMD(new Date(it.done.done_at))}</p>` : ''}</div></details>`;
+}
+
+/* ───── 기록 ───── */
+function dayEvents(dayStr) {
+  const d0 = parseYMD(dayStr), d1 = addAge(d0, { d: 1 });
+  return Store.events().filter(e => { const t = new Date(e.t); return t >= d0 && t < d1; });
+}
+function sleepMsInDay(d0) {
+  const d1 = addAge(d0, { d: 1 });
+  return Store.events().filter(e => e.type === 'sleep').reduce((s, e) => {
+    const a = Math.max(Date.parse(e.t), +d0), b = Math.min(e.t_end ? Date.parse(e.t_end) : Date.now(), +d1);
+    return s + Math.max(0, b - a);
+  }, 0);
+}
+function daySummary(dayStr) {
+  const ev = dayEvents(dayStr), d0 = parseYMD(dayStr);
+  const feeds = ev.filter(e => ['formula', 'breast', 'pumped'].includes(e.type));
+  const ml = feeds.reduce((s, e) => s + (+e.data?.ml || 0), 0);
+  const pee = ev.filter(e => e.type === 'diaper' && ['pee', 'both'].includes(e.data?.kind)).length;
+  const poo = ev.filter(e => e.type === 'diaper' && ['poo', 'both'].includes(e.data?.kind)).length;
+  return { feeds: feeds.length, ml, sleepH: sleepMsInDay(d0) / 3600000, pee, poo };
+}
+
+function viewLog() {
+  const s = daySummary(logDay);
+  const ev = dayEvents(logDay);
+  const isToday = logDay === ymd(new Date());
+  return `${runningBanner()}
+  <div class="grid4">${Object.entries(TYPES).map(([k, t]) => `<button class="tbtn" data-new="${k}"><span>${t.icon}</span>${t.label}</button>`).join('')}</div>
+  <div class="daynav"><button class="btn sm ghost" data-day="-1">◀</button><b>${isToday ? '오늘' : fmtYMD(parseYMD(logDay))}</b><button class="btn sm ghost" data-day="1" ${isToday ? 'disabled' : ''}>▶</button></div>
+  <section class="stats3">
+    ${statTile('🍼', '수유', `${s.feeds}회`, s.ml ? `분유·유축 ${s.ml} ml` : '')}
+    ${statTile('😴', '수면', `${s.sleepH.toFixed(1)}시간`, '')}
+    ${statTile('🧷', '기저귀', `소${s.pee} · 대${s.poo}`, '')}
+  </section>
+  <section class="card"><h2>타임라인</h2>${ev.length ? ev.map(e => `<button class="evrow" data-edit="${e.id}"><span class="t">${fmtHM(new Date(e.t))}</span><span class="i">${TYPES[e.type]?.icon || '•'}</span><span class="grow"><b>${TYPES[e.type]?.label || e.type}</b> <span class="muted">${h(evDetail(e))}</span></span><span class="by sm">${h(e.by_name || '')}</span></button>`).join('') : '<p class="muted">아직 기록이 없어요. 위 버튼을 눌러 기록하세요.</p>'}</section>
+  <section class="card"><h2>최근 7일</h2>${weekCharts()}</section>`;
+}
+
+function weekCharts() {
+  const end = parseYMD(logDay);
+  const days = [...Array(7)].map((_, i) => addAge(end, { d: i - 6 }));
+  const rows = days.map(d => ({ d, ...daySummary(ymd(d)) }));
+  const chart = (title, key, unit, color, fmt = v => v) => {
+    const max = Math.max(1, ...rows.map(r => r[key]));
+    const W = 320, H = 110, bw = 30, gap = (W - 7 * bw) / 8;
+    const bars = rows.map((r, i) => {
+      const bh = (r[key] / max) * 70, x = gap + i * (bw + gap), y = 85 - bh;
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="${color}"/>
+        <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="cv">${r[key] ? fmt(r[key]) : ''}</text>
+        <text x="${x + bw / 2}" y="102" text-anchor="middle" class="cl">${fmtMD(r.d)}</text>`;
+    }).join('');
+    return `<div class="chart"><div class="ct">${title} <span class="muted sm">(${unit})</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}"><line x1="0" y1="85" x2="${W}" y2="85" class="axis"/>${bars}</svg></div>`;
+  };
+  return chart('수유 횟수', 'feeds', '회', 'var(--c1)') + chart('수면', 'sleepH', '시간', 'var(--c2)', v => v.toFixed(1)) + chart('대변', 'poo', '회', 'var(--c3)');
+}
+
+/* ───── 일정 ───── */
+function viewSchedule() {
+  const items = windowItems();
+  if (!items.length) return `<section class="card"><p>설정에서 출생일 또는 출산예정일을 입력하세요.</p></section>`;
+  const f = schedFilter;
+  const list = items.filter(it => f === 'all' || it.kind === f);
+  const today = startOfDay(new Date());
+  const groups = [
+    ['지금 / 지남', list.filter(it => !it.done && it.start <= today)],
+    ['예정', list.filter(it => !it.done && it.start > today)],
+    ['완료', list.filter(it => it.done)],
+  ];
+  return `${!born() ? '<p class="note">⚠️ 아직 출생 전이라 <b>출산예정일 기준</b>으로 계산했어요. 출생일을 입력하면 다시 계산됩니다.</p>' : ''}
+  ${timelineSVG(items)}
+  <div class="chips">${[['all', '전체'], ['vax', '💉 접종'], ['check', '🩺 검진'], ['task', '📌 할 일']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-sf="${k}">${l}</button>`).join('')}</div>
+  ${groups.map(([t, arr]) => arr.length ? `<section class="card"><h2>${t} <small>${arr.length}</small></h2>${(t === '예정' && !window.__schedAll ? arr.filter(it => it.start <= addAge(today, { m: 6 })) : arr).map(schedRow).join('')}
+    ${t === '예정' && !window.__schedAll && arr.some(it => it.start > addAge(today, { m: 6 })) ? '<button class="btn ghost sm" data-schedall="1">6개월 이후 일정 모두 보기</button>' : ''}</section>` : '').join('')}
+  <p class="muted sm">접종 일정은 질병관리청 표준예방접종일정 기반이며, 실제 접종일은 소아과 예진 결과를 따르세요. 선택접종(수막구균 등)은 소아과와 상의.</p>`;
+}
+
+function timelineSVG(items) {
+  // 0~24개월 가로 타임라인 (접종·검진 마커 + 오늘 선)
+  const b = base(); const W = 340, H = 92, L = 14, R = 326; items = items.flatMap(it => it.members || [it]);
+  const x = d => L + (R - L) * Math.min(1, Math.max(0, (d - b) / (addAge(b, { m: 24 }) - b)));
+  const ticks = [0, 2, 4, 6, 9, 12, 15, 18, 24].map(m => { const xx = x(addAge(b, { m })); return `<line x1="${xx}" y1="44" x2="${xx}" y2="50" class="axis"/><text x="${xx}" y="62" text-anchor="middle" class="cl">${m}</text>`; }).join('');
+  const marks = items.filter(it => it.start <= addAge(b, { m: 24 })).map(it => {
+    const xx = x(it.start), y = it.kind === 'vax' ? 30 : it.kind === 'check' ? 20 : 10;
+    const c = it.done ? 'var(--ok)' : it.kind === 'vax' ? 'var(--c1)' : it.kind === 'check' ? 'var(--c2)' : 'var(--c3)';
+    return `<circle cx="${xx}" cy="${y}" r="4" fill="${c}"><title>${h(it.name)} ${fmtYMD(it.start)}</title></circle>`;
+  }).join('');
+  const tx = x(new Date());
+  return `<div class="card tl"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="0~24개월 일정 타임라인">
+    <line x1="${L}" y1="47" x2="${R}" y2="47" class="axis"/>${ticks}${marks}
+    <line x1="${tx}" y1="4" x2="${tx}" y2="52" stroke="var(--red)" stroke-width="2"/><text x="${tx}" y="76" text-anchor="middle" class="cv" fill="var(--red)">오늘</text>
+    <text x="${L}" y="88" class="cl">개월 →</text>
+    <circle cx="200" cy="85" r="4" fill="var(--c1)"/><text x="207" y="88" class="cl">접종</text>
+    <circle cx="240" cy="85" r="4" fill="var(--c2)"/><text x="247" y="88" class="cl">검진</text>
+    <circle cx="280" cy="85" r="4" fill="var(--c3)"/><text x="287" y="88" class="cl">할 일</text>
+  </svg></div>`;
+}
+
+/* ───── 가이드 ───── */
+function viewGuide() {
+  const b = birth();
+  const am = b ? ageMonthsFloat(b) : 0;
+  const q = guideQ.trim();
+  const list = GUIDE.filter(g => (guideCat === 'all' || g.cat === guideCat)
+    && (!guideAgeOnly || (am >= g.age[0] && am < g.age[1]))
+    && (!q || (g.title + g.sum + g.body.join(' ')).includes(q)))
+    .sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0));
+  return `<details class="card red" id="redflags" ${window.__openRed ? 'open' : ''}><summary><h2>🚨 이럴 땐 바로 병원</h2></summary>
+    ${RED_FLAGS.map(r => `<div class="rf"><b>${h(r.t)}</b><div class="sm">${h(r.d)}</div>${r.src ? `<a class="src sm" href="${SRC[r.src].u}" target="_blank" rel="noopener">출처: ${h(SRC[r.src].t)}</a>` : ''}</div>`).join('')}
+    <p class="sm muted">응급: 119 · 야간·휴일 진료 소아과는 지역 보건소/응급의료포털(e-gen) 검색</p></details>
+  <input class="search" placeholder="검색 (예: 목욕, 수면교육)" value="${h(guideQ)}" id="gq">
+  <div class="chips">${Object.entries(CAT_LABEL).map(([k, l]) => `<button class="chip ${guideCat === k ? 'on' : ''}" data-gc="${k}">${l}</button>`).join('')}
+    <label class="chip toggle"><input type="checkbox" id="gage" ${guideAgeOnly ? 'checked' : ''}> 지금 월령만</label></div>
+  ${list.map(g => `<details class="card guide" id="g-${g.id}" ${window.__openGuide === g.id ? 'open' : ''}><summary><h3>${g.pin ? '📌 ' : ''}${h(g.title)}</h3><p class="sum">${h(g.sum)}</p><span class="muted sm">${g.age[0]}~${g.age[1]}개월 · ${CAT_LABEL[g.cat]}</span></summary>
+    <ul>${g.body.map(x => `<li>${h(x)}</li>`).join('')}</ul>
+    <div class="conf">확신도 ${g.conf}%${g.conf < 85 ? ' [확인필요]' : ''}</div>
+    ${(g.src || []).map(s => `<a class="src sm" href="${SRC[s].u}" target="_blank" rel="noopener">출처: ${h(SRC[s].t)}</a>`).join('')}</details>`).join('') || '<p class="muted">해당하는 글이 없어요. "지금 월령만"을 꺼보세요.</p>'}
+  <p class="muted sm">확신도: 공식 가이드라인 원문을 확인한 항목은 90% 이상, 일반적 임상 관행·2차 자료 기반은 70~85%. 이 앱은 진료를 대체하지 않습니다.</p>`;
+}
+
+/* ───── 설정 ───── */
+function viewSettings() {
+  const f = fam(), st = Store.status();
+  const link = `${location.origin}${location.pathname}?f=${S().code}`;
+  return `<section class="card"><h2>아기 정보</h2>
+    <label class="fld">이름(태명)<input id="s-name" value="${h(f.baby_name || '')}"></label>
+    <label class="fld">출산예정일<input type="date" id="s-due" value="${h(f.due_date || '')}"></label>
+    <label class="fld">출생일 <span class="muted sm">(태어나면 입력)</span><input type="date" id="s-birth" value="${h(f.birth_date || '')}"></label>
+    <button class="btn" id="s-save">저장</button></section>
+  <section class="card"><h2>나</h2><label class="fld">기록에 표시될 내 이름<input id="s-me" value="${h(S().me)}"></label><button class="btn ghost" id="s-me-save">변경</button></section>
+  <section class="card"><h2>가족 공유</h2>
+    ${st.remote ? `<p>배우자·이모님에게 아래 링크를 보내면 같은 기록을 함께 봅니다. <b>링크를 가진 사람은 누구나 기록을 볼 수 있으니</b> 가족에게만 보내세요.</p>
+      <div class="code">${h(S().code)}</div><button class="btn" id="s-share">초대 링크 보내기</button>
+      <p class="sm muted">동기화: ${st.lastError ? '⚠️ ' + h(st.lastError) : st.lastSyncOk ? fmtHM(st.lastSyncOk) + ' 완료' : '대기'} ${st.pending ? `· 전송 대기 ${st.pending}건` : ''}</p>`
+      : `<p class="muted">아직 공유 DB가 연결되지 않아 <b>이 기기에만</b> 저장됩니다. 연결되면 지금 기록은 내보내기로 옮길 수 있어요.</p>`}
+    <input type="hidden" id="s-link" value="${h(link)}"></section>
+  <section class="card"><h2>폰 홈 화면에 앱으로 설치</h2>
+    <p><b>iPhone:</b> Safari로 열기 → 공유 버튼 → <b>홈 화면에 추가</b></p>
+    <p><b>Android:</b> Chrome 메뉴(⋮) → <b>앱 설치</b> 또는 홈 화면에 추가</p></section>
+  <section class="card"><h2>데이터</h2><button class="btn ghost" id="s-export">기록 내보내기 (JSON)</button> <button class="btn ghost danger" id="s-leave">이 기기에서 가족 나가기</button></section>`;
+}
+
+/* ───── 온보딩 ───── */
+function renderOnboarding() {
+  $('#nav').hidden = true;
+  $('#hdr').innerHTML = '<div><div class="hname">육아 가이드</div><div class="hsub">오늘 할 일을 알려주는 우리 가족 육아 앱</div></div>';
+  const code = new URLSearchParams(location.search).get('f') || '';
+  $('#view').innerHTML = `
+  ${code ? '' : `<section class="card"><h2>처음 시작 (부모 1명만)</h2>
+    <label class="fld">내 이름 (예: 엄마, 아빠)<input id="o-me"></label>
+    <label class="fld">아기 이름/태명<input id="o-name"></label>
+    <label class="fld">출산예정일<input type="date" id="o-due"></label>
+    <label class="fld">출생일 <span class="muted sm">(이미 태어났다면)</span><input type="date" id="o-birth"></label>
+    <button class="btn" id="o-create">시작하기</button></section>`}
+  <section class="card"><h2>초대받았어요 (배우자·이모님)</h2>
+    <label class="fld">내 이름 (예: 이모님)<input id="j-me"></label>
+    <label class="fld">가족 코드<input id="j-code" value="${h(code)}" autocapitalize="characters"></label>
+    <button class="btn" id="o-join">참여하기</button>
+    ${Store.remote ? '' : '<p class="sm muted">공유 DB 연결 전이라 아직 참여 기능은 동작하지 않아요.</p>'}</section>`;
+  $('#o-create')?.addEventListener('click', async () => {
+    const me = $('#o-me').value.trim(); if (!me) return toast('내 이름을 입력하세요');
+    const f = { baby_name: $('#o-name').value.trim(), due_date: $('#o-due').value || null, birth_date: $('#o-birth').value || null };
+    try { Store.setMe(me); await Store.createFamily(f); history.replaceState(null, '', location.pathname); render(); }
+    catch (e) { toast('생성 실패: ' + e.message); }
+  });
+  $('#o-join').addEventListener('click', async () => {
+    const me = $('#j-me').value.trim(); if (!me) return toast('내 이름을 입력하세요');
+    const code = $('#j-code').value;
+    try { Store.setMe(me); await Store.joinFamily(code); history.replaceState(null, '', location.pathname); render(); }
+    catch (e) { toast(e.message); }
+  });
+}
+function renderAskName() {
+  $('#view').innerHTML = `<section class="card"><h2>내 이름</h2><label class="fld">기록에 표시될 이름<input id="n-me"></label><button class="btn" id="n-ok">확인</button></section>`;
+  $('#n-ok').onclick = () => { const v = $('#n-me').value.trim(); if (v) { Store.setMe(v); render(); } };
+}
+
+/* ───── 기록 입력 시트 ───── */
+function openSheet(type, existing) {
+  const T = TYPES[type]; const e = existing || { type, data: {}, t: new Date().toISOString(), t_end: null };
+  const d = e.data || {};
+  const timer = T.timer;
+  const f = T.fields || [];
+  const dlg = $('#sheet');
+  dlg.innerHTML = `<form method="dialog" class="sheet">
+    <h2>${T.icon} ${T.label} ${existing ? '수정' : '기록'}</h2>
+    ${f.includes('ml') ? `<label class="fld">양 (ml)<input type="number" inputmode="numeric" id="f-ml" value="${h(d.ml || '')}"></label><div class="chips">${[40, 60, 80, 100, 120, 150, 180].map(v => `<button type="button" class="chip" data-ml="${v}">${v}</button>`).join('')}</div>` : ''}
+    ${f.includes('side') ? `<div class="seg">${Object.entries(SIDE).map(([k, l]) => `<label><input type="radio" name="side" value="${k}" ${(d.side || 'L') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>` : ''}
+    ${f.includes('kind') ? `<div class="seg">${Object.entries(KIND).map(([k, l]) => `<label><input type="radio" name="kind" value="${k}" ${(d.kind || 'pee') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <label class="fld">대변 색·상태<select id="f-color">${Object.entries(COLOR).map(([k, l]) => `<option value="${k}" ${(d.color || 'normal') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+    ${f.includes('c') ? `<label class="fld">체온 (℃)<input type="number" step="0.1" inputmode="decimal" id="f-c" value="${h(d.c || '')}"></label>` : ''}
+    ${f.includes('med') ? `<label class="fld">약 이름<input id="f-med" value="${h(d.med || '')}"></label><label class="fld">용량 (처방·설명서대로)<input id="f-dose" value="${h(d.dose || '')}"></label>` : ''}
+    ${f.includes('kg') ? `<label class="fld">체중 (kg)<input type="number" step="0.01" inputmode="decimal" id="f-kg" value="${h(d.kg || '')}"></label><label class="fld">키 (cm)<input type="number" step="0.1" inputmode="decimal" id="f-cm" value="${h(d.cm || '')}"></label><label class="fld">머리둘레 (cm)<input type="number" step="0.1" inputmode="decimal" id="f-head" value="${h(d.head || '')}"></label>` : ''}
+    <label class="fld">${timer ? '시작' : '시각'}<input type="datetime-local" id="f-t" value="${toLocalInput(e.t)}"></label>
+    ${timer ? `<label class="fld">종료 <span class="muted sm">(비워두면 진행 중 타이머)</span><input type="datetime-local" id="f-tend" value="${e.t_end ? toLocalInput(e.t_end) : ''}"></label>` : ''}
+    <label class="fld">메모<input id="f-note" value="${h(d.note || '')}"></label>
+    <div class="actions">
+      ${existing ? '<button type="button" class="btn ghost danger" id="f-del">삭제</button>' : ''}
+      <button type="button" class="btn ghost" id="f-cancel">취소</button>
+      <button type="submit" class="btn" id="f-ok">${timer && !existing ? '저장 / 시작' : '저장'}</button>
+    </div></form>`;
+  dlg.querySelectorAll('[data-ml]').forEach(b => b.onclick = () => { $('#f-ml').value = b.dataset.ml; });
+  $('#f-cancel').onclick = () => dlg.close();
+  if (existing) $('#f-del').onclick = () => { Store.deleteEvent(existing.id); dlg.close(); toast('삭제했어요'); };
+  dlg.querySelector('form').onsubmit = () => {
+    const nd = {};
+    const val = id => $(id)?.value?.trim();
+    if (f.includes('ml')) nd.ml = val('#f-ml') ? Number(val('#f-ml')) : null;
+    if (f.includes('side')) nd.side = dlg.querySelector('input[name=side]:checked')?.value;
+    if (f.includes('kind')) { nd.kind = dlg.querySelector('input[name=kind]:checked')?.value; nd.color = val('#f-color'); }
+    if (f.includes('c')) nd.c = val('#f-c') ? Number(val('#f-c')) : null;
+    if (f.includes('med')) { nd.med = val('#f-med'); nd.dose = val('#f-dose'); }
+    if (f.includes('kg')) { nd.kg = val('#f-kg'); nd.cm = val('#f-cm'); nd.head = val('#f-head'); }
+    nd.note = val('#f-note');
+    const t = val('#f-t') ? fromLocalInput(val('#f-t')) : new Date().toISOString();
+    const t_end = timer ? (val('#f-tend') ? fromLocalInput(val('#f-tend')) : null) : null;
+    Store.upsertEvent({ id: existing?.id, by_name: existing?.by_name, type, data: nd, t, t_end });
+    alerts(type, nd);
+    if (!existing) toast(`${T.label} 기록했어요`);
+  };
+  dlg.showModal();
+}
+
+function alerts(type, d) {
+  const b = birth();
+  if (type === 'temp' && d.c >= 38 && b && ageMonthsFloat(b) < 3) alertBox('🚨 생후 3개월 미만 38.0℃ 이상', '해열제를 먹이지 말고 바로 소아청소년과 또는 응급실로 가세요.');
+  else if (type === 'temp' && d.c >= 39) alertBox('체온 39℃ 이상', '아이 상태(처짐·수분 섭취·호흡)를 확인하고, 걱정되면 진료받으세요. 해열제 용량은 체중 기준·처방대로.');
+  if (type === 'diaper' && d.color === 'pale') alertBox('⚠️ 흰색·회색·연노랑 변', '담즙정체(담도폐쇄 등) 신호일 수 있어요. 기저귀 사진을 찍고 빨리 진료받으세요.');
+  if (type === 'diaper' && d.color === 'red') alertBox('⚠️ 빨강·검정 변', '혈변 가능성. 진료받으세요(철분제·특정 음식 때문일 수도 있음).');
+}
+function alertBox(title, msg) {
+  const dlg = $('#alert');
+  dlg.innerHTML = `<div class="sheet"><h2>${h(title)}</h2><p>${h(msg)}</p><div class="actions"><button class="btn" id="al-ok">확인</button></div></div>`;
+  $('#al-ok').onclick = () => dlg.close();
+  setTimeout(() => dlg.showModal(), 50);
+}
+
+function quickLog(type) {
+  Store.upsertEvent({ type, data: {} });
+  toast(`${TYPES[type].label} 기록했어요`);
+}
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ───── 이벤트 연결 ───── */
+function afterRender() {
+  const v = $('#view');
+  v.querySelectorAll('[data-task]').forEach(cb => cb.addEventListener('change', ev => { ev.stopPropagation(); Store.setTask(cb.dataset.task, cb.checked); }));
+  v.querySelectorAll('[data-tasks]').forEach(cb => cb.addEventListener('change', ev => { ev.stopPropagation(); cb.dataset.tasks.split(',').forEach(k => Store.setTask(k, cb.checked)); }));
+  v.querySelectorAll('summary input[type=checkbox]').forEach(cb => cb.addEventListener('click', ev => ev.stopPropagation()));
+  v.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
+    const t = b.dataset.new;
+    const run = running().find(e => e.type === t);
+    if (run) return openSheet(t, run);
+    openSheet(t);
+  });
+  v.querySelectorAll('[data-stop]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.stop]; Store.upsertEvent({ ...e, t_end: new Date().toISOString() }); toast('종료했어요'); });
+  v.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => quickLog(b.dataset.quick));
+  v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.edit]; openSheet(e.type, e); });
+  v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { logDay = ymd(addAge(parseYMD(logDay), { d: +b.dataset.day })); render(); });
+  v.querySelectorAll('[data-schedall]').forEach(b => b.onclick = () => { window.__schedAll = true; render(); });
+  v.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { schedFilter = b.dataset.sf; render(); });
+  v.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { guideCat = b.dataset.gc; render(); });
+  v.querySelectorAll('[data-guide]').forEach(b => b.onclick = () => { window.__openGuide = b.dataset.guide; guideAgeOnly = false; guideCat = 'all'; setTab('guide'); setTimeout(() => $('#g-' + b.dataset.guide)?.scrollIntoView({ behavior: 'smooth' }), 50); });
+  v.querySelectorAll('[data-red]').forEach(b => b.onclick = () => { window.__openRed = true; setTab('guide'); });
+  const gq = $('#gq'); if (gq) gq.oninput = () => { guideQ = gq.value; const pos = gq.selectionStart; render(); const n = $('#gq'); n.focus(); n.setSelectionRange(pos, pos); };
+  const ga = $('#gage'); if (ga) ga.onchange = () => { guideAgeOnly = ga.checked; render(); };
+  // 설정
+  $('#s-save')?.addEventListener('click', async () => { try { await Store.saveFamily({ baby_name: $('#s-name').value.trim(), due_date: $('#s-due').value || null, birth_date: $('#s-birth').value || null }); toast('저장했어요'); } catch (e) { toast('저장 실패: ' + e.message); } });
+  $('#s-me-save')?.addEventListener('click', () => { Store.setMe($('#s-me').value.trim()); toast('변경했어요'); });
+  $('#s-share')?.addEventListener('click', async () => {
+    const link = $('#s-link').value, text = `우리 아기 육아 앱에 초대해요. 링크를 열고 이름만 입력하면 돼요.\n가족 코드: ${S().code}`;
+    if (navigator.share) { try { await navigator.share({ title: '육아 가이드 초대', text, url: link }); } catch {} }
+    else { await navigator.clipboard.writeText(`${text}\n${link}`); toast('초대 링크를 복사했어요'); }
+  });
+  $('#s-export')?.addEventListener('click', () => {
+    const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `baby-log-${ymd(new Date())}.json`; a.click();
+  });
+  $('#s-leave')?.addEventListener('click', () => { if (confirm('이 기기에서 가족 연결을 해제할까요? (공유 DB의 기록은 남아 있어요)')) { Store.leave(); render(); } });
+}
+
+function setTab(t) { tab = t; localStorage.setItem('bg.tab', t); render(); window.scrollTo(0, 0); window.__openRed = false; }
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { window.__openGuide = null; setTab(b.dataset.tab); });
+
+const typing = () => { const a = document.activeElement; return a && ((a.tagName === 'INPUT' && !['checkbox', 'radio'].includes(a.type)) || a.tagName === 'SELECT'); };
+Store.on(() => { if (!$('#sheet').open && !typing()) render(); else renderHeader(); });
+$('#sheet').addEventListener('close', () => render());
+
+// 주기적 갱신·동기화
+setInterval(() => { if (!document.hidden && !$('#sheet').open && !typing()) render(); }, 30000);
+setInterval(() => { if (!document.hidden) Store.sync(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
+
+render();
+Store.sync();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
