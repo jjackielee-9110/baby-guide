@@ -63,6 +63,7 @@ let tab = localStorage.getItem('bg.tab') || 'today';
 let logDay = ymd(new Date());
 let guideCat = 'all', guideAgeOnly = true, guideQ = '';
 let guideMode = 'month', monthSel = null;
+const role = () => localStorage.getItem('bg.role') || 'parent';
 let schedFilter = 'all';
 const S = () => Store.state;
 const fam = () => S().family || {};
@@ -75,7 +76,8 @@ function render() {
   if (!S().family) return renderOnboarding();
   if (!S().me) return renderAskName();
   $('#nav').hidden = false;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (role() === 'nanny' && tab === 'sched') tab = 'today';
+  document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.hidden = role() === 'nanny' && b.dataset.tab === 'sched'; });
   renderHeader();
   const v = { today: viewToday, log: viewLog, sched: viewSchedule, guide: viewGuide, settings: viewSettings }[tab] || viewToday;
   const open = new Set([...document.querySelectorAll('#view details[open]')].map(d => d.id).filter(Boolean));
@@ -160,11 +162,12 @@ function viewToday() {
       ${statTile('😴', '마지막 수면', ls ? (ls.t_end ? ago(ls.t_end) + ' 깸' : '자는 중') : '기록 없음', ls ? evDetail(ls) : '')}
     </section>`;
     html += `<div class="quick">${['formula', 'breast', 'sleep', 'diaper'].map(t => `<button class="qbtn" data-new="${t}"><span>${TYPES[t].icon}</span>${TYPES[t].label}</button>`).join('')}</div>`;
+    html += handoffCard() + dischargeCard(birth()) + weekendCard();
   }
 
   // 일정 (접종·검진·할 일)
   const soon = windowItems().filter(it => !it.done && !it.optional && it.start <= addAge(today, { d: 14 }) && it.end >= addAge(today, { d: -90 }));
-  if (soon.length) {
+  if (soon.length && role() !== 'nanny') {
     html += `<section class="card"><h2>다가오는 일정 <small>2주 이내·지남</small></h2>${soon.map(schedRow).join('')}</section>`;
   }
 
@@ -322,6 +325,70 @@ function timelineSVG(items) {
 }
 
 
+
+/* ───── 인수인계 · 다음 수유 · 주말 교대 · 조리원 퇴소 ───── */
+function handoffSummary(hours) {
+  const since = Date.now() - hours * 3600000;
+  const ev = Store.events().filter(e => Date.parse(e.t) >= since);
+  const feeds = ev.filter(e => ['formula', 'breast', 'pumped'].includes(e.type));
+  const ml = feeds.reduce((a, e) => a + (+e.data?.ml || 0), 0);
+  const sleepMs = ev.filter(e => e.type === 'sleep').reduce((a, e) => a + Math.max(0, (e.t_end ? Date.parse(e.t_end) : Date.now()) - Math.max(Date.parse(e.t), since)), 0);
+  const pee = ev.filter(e => e.type === 'diaper' && ['pee', 'both'].includes(e.data?.kind)).length;
+  const poo = ev.filter(e => e.type === 'diaper' && ['poo', 'both'].includes(e.data?.kind)).length;
+  const lastFeed = Store.events().find(e => ['formula', 'breast', 'pumped'].includes(e.type));
+  const notes = ev.filter(e => ['temp', 'med', 'memo'].includes(e.type) || e.data?.note).slice(0, 5);
+  const lines = [
+    `🍼 수유 ${feeds.length}회${ml ? ` (분유·유축 ${ml} ml)` : ''}${lastFeed ? ` · 마지막 ${fmtHM(new Date(lastFeed.t))}` : ''}`,
+    `😴 수면 ${dur(sleepMs)}${running().some(e => e.type === 'sleep') ? ' · 지금 자는 중' : ''}`,
+    `🧷 소변 ${pee} · 대변 ${poo}`,
+    ...notes.map(e => `${TYPES[e.type]?.icon || '•'} ${fmtHM(new Date(e.t))} ${TYPES[e.type]?.label || ''} ${evDetail(e)}`),
+  ];
+  return lines;
+}
+function nextFeedGuess() {
+  const fs = Store.events().filter(e => ['formula', 'breast', 'pumped'].includes(e.type)).slice(0, 7);
+  if (fs.length < 3) return null;
+  const gaps = []; for (let i = 0; i < fs.length - 1; i++) gaps.push(Date.parse(fs[i].t) - Date.parse(fs[i + 1].t));
+  gaps.sort((a, b) => a - b); const med = gaps[Math.floor(gaps.length / 2)];
+  if (med < 30 * 60000 || med > 8 * 3600000) return null;
+  return { at: new Date(Date.parse(fs[0].t) + med), gap: med };
+}
+function handoffCard() {
+  let hrs = +(localStorage.getItem('bg.hoff') || 12);
+  const lines = handoffSummary(hrs);
+  const nf = nextFeedGuess();
+  return `<section class="card handoff"><h2>🔄 인수인계 <small>최근 ${hrs}시간 · 교대할 때 이것만 보세요</small></h2>
+    <div class="chips">${[6, 12, 24].map(x => `<button class="chip ${x === hrs ? 'on' : ''}" data-hoff="${x}">${x}시간</button>`).join('')}<button class="chip" id="hoff-copy">📋 복사</button></div>
+    <ul class="hl">${lines.map(l => `<li>${h(l)}</li>`).join('')}</ul>
+    ${nf ? `<p class="nextfeed">⏱ 다음 수유 예상 <b>${fmtHM(nf.at)}</b> 전후 <span class="muted sm">(최근 간격 중앙값 ${dur(nf.gap)} · 배고픔 신호가 우선)</span></p>` : ''}</section>`;
+}
+const DISCHARGE = [
+  { key: 'dc-feed', name: '조리원에서 마지막 1~2일 수유량·간격 기록 받아오기 (분유 종류·1회량)' },
+  { key: 'dc-formula', name: '같은 분유·젖병·젖꼭지 단계 집에 준비' },
+  { key: 'dc-bath', name: '퇴소 전 목욕 한 번 직접 해보기 (선생님 옆에서)' },
+  { key: 'dc-vax', name: 'B형간염 2차·BCG 접종 여부, 영유아검진 1차(14~35일) 일정 확인' },
+  { key: 'dc-carseat', name: '카시트 장착 확인 (뒤보기, 패딩 벗기고)' },
+  { key: 'dc-crib', name: '집 아기 침대: 평평·단단·빈 침대 / 실내 온도·가습 확인' },
+  { key: 'dc-nanny', name: '이모님 첫 출근 전: 앱 초대, 수유·수면 루틴·안전 수면 원칙 공유' },
+  { key: 'dc-night', name: '첫 주 밤 수유 교대표 정하기 (한 사람 4~5시간 연속 수면)' },
+];
+function dischargeCard(b) {
+  const d = Math.floor((startOfDay(new Date()) - b) / DAY);
+  if (d < 7 || d > 21) return '';
+  const done = DISCHARGE.filter(x => S().tasks[x.key]).length;
+  if (done === DISCHARGE.length) return '';
+  return `<section class="card"><h2>🏠 조리원 퇴소 준비 <small>${done}/${DISCHARGE.length} · 보통 2주 전후</small></h2>${DISCHARGE.map(x => checkRow(x.key, x.name)).join('')}</section>`;
+}
+function weekendCard() {
+  const now = new Date(), dow = now.getDay();
+  if (![5, 6, 0].includes(dow)) return '';
+  const sat = addAge(startOfDay(now), { d: dow === 5 ? 1 : dow === 6 ? 0 : -1 });
+  const key = `wk-${ymd(sat)}`;
+  return `<section class="card"><h2>🛌 주말 교대 수면 <small>${fmtMD(sat)}~${fmtMD(addAge(sat, { d: 1 }))}</small></h2>
+    <p class="sm">이모님이 쉬는 주말엔 부모 둘이 오전을 나눠 한 사람씩 늦잠(최소 4~5시간 연속)을 보장하세요. 수면 부족은 산후우울의 위험 요인입니다.</p>
+    ${checkRow(key + '-plan', '토요일 오전 / 일요일 오전 담당 정함')}${checkRow(key + '-sat', '토요일 교대 수면 했음')}${checkRow(key + '-sun', '일요일 교대 수면 했음')}</section>`;
+}
+
 /* ───── 하루 흐름 ───── */
 const hm2min = v => { const [a, b] = (v || '07:00').split(':').map(Number); return a * 60 + b; };
 const min2hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
@@ -445,7 +512,8 @@ function viewMonths() {
     ${M.ms.length ? sec('🌱', '발달 이정표 <small>(CDC 2022: 이 월령 아이 75% 이상이 하는 것 — 보이면 체크, 가족과 공유)</small>', M.ms.map((t, k) => checkRow(`ms-${M.m}-${k}`, t)).join('')) : sec('🌱', '발달', '<p class="muted sm">이 시기는 공식 체크 시점(2·4·6·9·12·15·18·24개월) 사이입니다. 앞뒤 달의 이정표를 참고하세요.</p>')}
     ${sec('😴', '수면', `<p>${h(M.sleep)}</p>`)}
     ${sec('🍼', '먹기', `<p>${h(M.feed)}</p>`)}
-    ${sec('🧸', '놀이·상호작용', ul(M.play))}
+    ${sec('🧸', '놀이·상호작용', ul(M.play) + (() => { const am = M.m + 0.5; const ps = PLAYS.filter(p => am >= p.a[0] && am < p.a[1]); return ps.length ? `<details class="more"><summary>발달 영역별 놀이 ${ps.length}가지 더 보기 ▾</summary>${Object.keys(DOMAIN).map(d => { const xs = ps.filter(p => p.d === d); return xs.length ? `<div class="sm"><b>${DOMAIN[d]}</b><ul>${xs.map(p => `<li><b>${h(p.t)}</b> — ${h(p.h)}</li>`).join('')}</ul></div>` : ''; }).join('')}</details>` : ''; })())}
+    ${(() => { const B = BOOKS.find(x => M.m >= x.a[0] && M.m < x.a[1]); return B ? sec('📚', '이 시기 책', `<p class="sm">${h(B.how)}</p><ul>${B.list.map(([t, a]) => `<li><b>${h(t)}</b> <span class="muted">— ${h(a)}</span></li>`).join('')}</ul><p class="sm muted">비싼 전집 불필요. 도서관·북스타트(무료 첫 책 꾸러미) 활용. 제목·작가는 확인했고 판본은 서점·도서관에서 고르세요.</p>`) : ''; })()}
     ${sec('📌', '이 시기에 챙길 일', ul(M.todo))}
     ${sec('🚩', '이럴 땐 상담', ul(M.watch))}
     <div class="mtip">💡 ${h(M.tip)}</div>
@@ -493,7 +561,8 @@ function viewSettings() {
     <label class="fld">출생일 <span class="muted sm">(태어나면 입력)</span><input type="date" id="s-birth" value="${h(f.birth_date || '')}"></label>
     <label class="fld">성별 <span class="muted sm">(성장 곡선 기준, 이 기기에 저장)</span><select id="s-sex"><option value="g" ${(localStorage.getItem('bg.sex') || 'g') === 'g' ? 'selected' : ''}>여아</option><option value="b" ${localStorage.getItem('bg.sex') === 'b' ? 'selected' : ''}>남아</option></select></label>
     <button class="btn" id="s-save">저장</button></section>
-  <section class="card"><h2>나</h2><label class="fld">기록에 표시될 내 이름<input id="s-me" value="${h(S().me)}"></label><button class="btn ghost" id="s-me-save">변경</button></section>
+  <section class="card"><h2>나</h2><label class="fld">기록에 표시될 내 이름<input id="s-me" value="${h(S().me)}"></label><button class="btn ghost" id="s-me-save">변경</button>
+    <label class="fld" style="margin-top:12px">화면 모드 <span class="muted sm">(이 폰에만 적용)</span><select id="s-role"><option value="parent" ${role() === 'parent' ? 'selected' : ''}>부모 모드 — 전체 기능</option><option value="nanny" ${role() === 'nanny' ? 'selected' : ''}>이모님 모드 — 오늘·기록·가이드 중심, 일정 관리 숨김</option></select></label></section>
   <section class="card"><h2>가족 공유</h2>
     ${st.remote ? `<p>배우자·이모님에게 아래 링크를 보내면 같은 기록을 함께 봅니다. <b>링크를 가진 사람은 누구나 기록을 볼 수 있으니</b> 가족에게만 보내세요.</p>
       <div class="code">${h(S().code)}</div><button class="btn" id="s-share">초대 링크 보내기</button>
@@ -532,6 +601,7 @@ function renderOnboarding() {
   $('#o-join').addEventListener('click', async () => {
     const me = $('#j-me').value.trim(); if (!me) return toast('내 이름을 입력하세요');
     const code = $('#j-code').value;
+    if (/이모|도우미|선생님/.test(me)) localStorage.setItem('bg.role', 'nanny');
     try { Store.setMe(me); await Store.joinFamily(code); history.replaceState(null, '', location.pathname); render(); }
     catch (e) { toast(e.message); }
   });
@@ -628,6 +698,9 @@ function afterRender() {
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.edit]; openSheet(e.type, e); });
   v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { logDay = ymd(addAge(parseYMD(logDay), { d: +b.dataset.day })); render(); });
   v.querySelectorAll('[data-schedall]').forEach(b => b.onclick = () => { window.__schedAll = true; render(); });
+  v.querySelectorAll('[data-hoff]').forEach(b => b.onclick = () => { localStorage.setItem('bg.hoff', b.dataset.hoff); render(); });
+  $('#hoff-copy')?.addEventListener('click', async () => { const t = `[${fam().baby_name || '아기'} 인수인계 · 최근 ${localStorage.getItem('bg.hoff') || 12}시간]\n` + handoffSummary(+(localStorage.getItem('bg.hoff') || 12)).join('\n'); try { await navigator.clipboard.writeText(t); toast('복사했어요 — 카톡에 붙여넣기'); } catch { toast('복사 실패'); } });
+  $('#s-role')?.addEventListener('change', ev => { localStorage.setItem('bg.role', ev.target.value); toast('바꿨어요'); render(); });
   v.querySelectorAll('[data-gk]').forEach(b => b.onclick = () => { growthKind = b.dataset.gk; render(); });
   v.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { faqCat = b.dataset.fc; render(); });
   const fq = $('#fq'); if (fq) fq.oninput = () => { faqQ = fq.value; const pos = fq.selectionStart; render(); const n = $('#fq'); n.focus(); n.setSelectionRange(pos, pos); };

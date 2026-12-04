@@ -154,3 +154,8 @@ details.flow summary { list-style: none; cursor: pointer; } details.flow summary
 .gchart .band1 { fill: color-mix(in srgb, var(--c2) 10%, transparent); } .gchart .band2 { fill: color-mix(in srgb, var(--c2) 18%, transparent); }
 .gchart .pl { fill: none; stroke: color-mix(in srgb, var(--c2) 55%, transparent); stroke-width: 1; } .gchart .p50 { stroke-width: 2; stroke: var(--c2); }
 .gchart .mine { fill: none; stroke: var(--accent); stroke-width: 2.5; } .gchart .dot { fill: var(--accent); stroke: #fff; stroke-width: 1.5; }
+
+details.more summary { cursor: pointer; color: var(--c2); font-size: 13.5px; margin: 4px 0; }
+.handoff .hl { margin: 4px 0; padding-left: 18px; } .handoff .hl li { font-size: 14.5px; margin: 3px 0; }
+.nextfeed { background: var(--bg); border-radius: 10px; padding: 8px 10px; margin: 6px 0 4px; font-size: 14px; }
+nav#nav button[hidden] { display: none; }
