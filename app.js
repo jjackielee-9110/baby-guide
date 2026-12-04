@@ -172,6 +172,7 @@ function viewToday() {
     const b = birth();
     const daily = DAILY.filter(d => today >= addAge(b, d.from) && today < addAge(b, d.to));
     html += `<section class="card"><h2>오늘 매일 할 일 <small>${fmtMD(today)}</small></h2>${daily.map(d => checkRow(`${d.key}@${key}`, d.name, d.note, d.src?.[0], d.conf)).join('')}</section>`;
+    html += flowCard(b) + playCard(b);
 
     // 기록 기반 알림
     const nudges = NUDGES.filter(n => today >= addAge(b, n.from)).map(n => {
@@ -257,7 +258,8 @@ function viewLog() {
     ${statTile('🧷', '기저귀', `소${s.pee} · 대${s.poo}`, '')}
   </section>
   <section class="card"><h2>타임라인</h2>${ev.length ? ev.map(e => `<button class="evrow" data-edit="${e.id}"><span class="t">${fmtHM(new Date(e.t))}</span><span class="i">${TYPES[e.type]?.icon || '•'}</span><span class="grow"><b>${TYPES[e.type]?.label || e.type}</b> <span class="muted">${h(evDetail(e))}</span></span><span class="by sm">${h(e.by_name || '')}</span></button>`).join('') : '<p class="muted">아직 기록이 없어요. 위 버튼을 눌러 기록하세요.</p>'}</section>
-  <section class="card"><h2>최근 7일</h2>${weekCharts()}</section>`;
+  <section class="card"><h2>최근 7일</h2>${weekCharts()}</section>
+  ${growthCard()}`;
 }
 
 function weekCharts() {
@@ -319,6 +321,107 @@ function timelineSVG(items) {
   </svg></div>`;
 }
 
+
+/* ───── 하루 흐름 ───── */
+const hm2min = v => { const [a, b] = (v || '07:00').split(':').map(Number); return a * 60 + b; };
+const min2hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+function seedRand(seed) { let x = seed % 2147483647; if (x <= 0) x += 2147483646; return () => (x = x * 16807 % 2147483647) / 2147483647; }
+function playsFor(am, n, seed) {
+  const pool = PLAYS.filter(p => am >= p.a[0] && am < p.a[1]);
+  const r = seedRand(seed), doms = Object.keys(DOMAIN), out = [];
+  const shuffled = pool.map(p => [r(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  for (let i = 0; out.length < n && i < 50; i++) { const d = doms[(i + Math.floor(r() * 5)) % 5]; const p = shuffled.find(q => q.d === d && !out.includes(q)); if (p) out.push(p); }
+  return out;
+}
+function dayFlow(b, day) {
+  const am = ageMonthsFloat(b, day);
+  const F = FLOW.find(f => am >= f.from && am < f.to) || FLOW[FLOW.length - 1];
+  const W = hm2min(localStorage.getItem('bg.wake') || '07:00'), B = hm2min(localStorage.getItem('bg.bed') || '20:00');
+  const span = (B > W ? B - W : B + 1440 - W);
+  const seed = +ymd(day).replace(/-/g, '') + (+localStorage.getItem('bg.shuffle') || 0);
+  const nPlay = F.slots.filter(x => x[1] === 'play').length;
+  const plays = playsFor(am, nPlay, seed);
+  let pi = 0;
+  const items = F.slots.map(([f, type, label], i) => {
+    const p = type === 'play' ? plays[pi++] : null;
+    return { i, t: W + f * span, type, label: p ? p.t : label, play: p };
+  });
+  return { F, items, am };
+}
+const FLOW_ICON = { feed: '🍼', nap: '😴', play: '🎈', meal: '🍚', walk: '🚶', bath: '🛁', bed: '🌙', snack: '🍎' };
+function flowCard(b) {
+  const now = new Date(), key = ymd(now), { F, items } = dayFlow(b, now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const next = items.find(x => x.t >= nowMin) || items[items.length - 1];
+  const done = items.filter(x => S().tasks[`flow-${key}-${x.i}`]).length;
+  return `<details class="card flow" id="flowcard"><summary><h2>⏰ 오늘의 하루 흐름 <small>${F.label} · ${done}/${items.length}</small></h2>
+      <div class="muted sm">다음: <b>${min2hm(next.t)} ${FLOW_ICON[next.type]} ${h(next.label)}</b> · 펼치기 ▾</div></summary>
+    <p class="sm muted">${h(F.note)}</p>
+    <div class="flowmeta"><span>😴 낮잠 ${h(F.naps)}</span><span>🍼 ${h(F.feeds)}</span><span>⏱ 깨어있는 시간 ${h(F.awake)}</span></div>
+    <div class="timeset"><label>☀️ 기상 <input type="time" id="fw" value="${h(localStorage.getItem('bg.wake') || '07:00')}"></label><label>🌙 밤잠 <input type="time" id="fb" value="${h(localStorage.getItem('bg.bed') || '20:00')}"></label><button class="btn sm ghost" id="fshuffle">🔀 놀이 바꾸기</button></div>
+    ${items.map(x => { const k = `flow-${key}-${x.i}`, d = S().tasks[k]; return `<label class="row check flowrow ${d ? 'done' : ''} ${x === next ? 'nextup' : ''}"><input type="checkbox" data-task="${k}" ${d ? 'checked' : ''}><span class="ft">${min2hm(x.t)}</span><div class="grow"><b>${FLOW_ICON[x.type]} ${h(x.label)}</b>${x.play ? `<div class="sm muted">${DOMAIN[x.play.d]} · ${h(x.play.h)}</div>` : ''}${d ? `<div class="by sm">✓ ${h(d.by_name || '')}</div>` : ''}</div></label>`; }).join('')}
+    <p class="sm muted">시각은 예시입니다. 순서(먹기 → 놀기 → 자기)를 일정하게 유지하는 것이 핵심이고, 아기의 배고픔·졸음 신호가 항상 우선입니다. 체크는 가족과 공유됩니다.</p></details>`;
+}
+function playCard(b) {
+  const am = ageMonthsFloat(b);
+  const ps = playsFor(am, 3, +ymd(new Date()).replace(/-/g, '') * 7 + (+localStorage.getItem('bg.shuffle') || 0));
+  return `<section class="card"><h2>🎈 오늘의 놀이 3가지 <small>매일 바뀜</small></h2>${ps.map(p => `<div class="row"><div class="grow"><b>${h(p.t)}</b> <span class="pill gray">${DOMAIN[p.d]}</span><div class="sm muted">${h(p.h)}</div></div></div>`).join('')}</section>`;
+}
+
+/* ───── 성장 곡선 (WHO LMS) ───── */
+const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+const pnorm = z => 0.5 * (1 + erf(z / Math.SQRT2));
+function lmsAt(tab, m) { const a = WHO_LMS[tab]; const i = Math.max(0, Math.min(a.length - 2, Math.floor(m))); const f = Math.min(1, Math.max(0, m - i)); return a[i].map((v, k) => v + (a[i + 1][k] - v) * f); }
+function zOf(tab, m, x) { const [L, M, S2] = lmsAt(tab, m); return L === 0 ? Math.log(x / M) / S2 : (Math.pow(x / M, L) - 1) / (L * S2); }
+function valAt(tab, m, z) { const [L, M, S2] = lmsAt(tab, m); return L === 0 ? M * Math.exp(S2 * z) : M * Math.pow(1 + L * S2 * z, 1 / L); }
+let growthKind = 'wfa';
+function growthCard() {
+  const b = birth(); if (!b) return '';
+  const sex = localStorage.getItem('bg.sex') || 'g';
+  const field = { wfa: 'kg', lfa: 'cm', hcfa: 'head' }[growthKind];
+  const unit = { wfa: 'kg', lfa: 'cm', hcfa: 'cm' }[growthKind];
+  const tab = `${growthKind}_${sex}`;
+  const pts = Store.events().filter(e => e.type === 'growth' && +e.data?.[field] > 0)
+    .map(e => ({ m: ageMonthsFloat(b, new Date(e.t)), v: +e.data[field] })).filter(p => p.m >= 0 && p.m <= 24).sort((a, c) => a.m - c.m);
+  const maxM = Math.min(24, Math.max(6, Math.ceil(Math.max(ageMonthsFloat(b), ...pts.map(p => p.m)) / 3) * 3 + 3));
+  const W = 340, H = 220, L = 34, R = 330, T = 10, Bt = 190;
+  const zs = [[-1.881, 'P3'], [-1.036, 'P15'], [0, 'P50'], [1.036, 'P85'], [1.881, 'P97']];
+  const lo = valAt(tab, 0, -2.2), hi = valAt(tab, maxM, 2.2);
+  const X = m => L + (R - L) * m / maxM, Y = v => Bt - (Bt - T) * (v - lo) / (hi - lo);
+  const curve = z => { let d = ''; for (let m = 0; m <= maxM + 1e-9; m += maxM / 48) d += `${d ? 'L' : 'M'}${X(m).toFixed(1)},${Y(valAt(tab, m, z)).toFixed(1)}`; return d; };
+  const band = (z1, z2) => { let d = '', back = []; for (let m = 0; m <= maxM + 1e-9; m += maxM / 48) { d += `${d ? 'L' : 'M'}${X(m).toFixed(1)},${Y(valAt(tab, m, z2)).toFixed(1)}`; back.unshift(`L${X(m).toFixed(1)},${Y(valAt(tab, m, z1)).toFixed(1)}`); } return d + back.join('') + 'Z'; };
+  const yt = []; const step = (hi - lo) > 20 ? 5 : (hi - lo) > 8 ? 2 : 1; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) yt.push(v);
+  const xt = []; for (let m = 0; m <= maxM; m += maxM > 12 ? 3 : 1) xt.push(m);
+  const last = pts[pts.length - 1];
+  const pct = last ? pnorm(zOf(tab, last.m, last.v)) * 100 : null;
+  return `<section class="card"><h2>📈 성장 곡선 <small>WHO 성장표준 · ${sex === 'g' ? '여아' : '남아'}</small></h2>
+    <div class="chips">${[['wfa', '체중'], ['lfa', '키'], ['hcfa', '머리둘레']].map(([k, l]) => `<button class="chip ${growthKind === k ? 'on' : ''}" data-gk="${k}">${l}</button>`).join('')}</div>
+    ${last ? `<p>최근 ${h(last.v)} ${unit} → <b>${pct < 1 ? '1 미만' : pct > 99 ? '99 초과' : pct.toFixed(0)} 백분위</b> <span class="muted sm">(같은 월령 ${sex === 'g' ? '여아' : '남아'} 100명 중 ${pct.toFixed(0)}번째 정도)</span></p>` : '<p class="muted sm">기록 탭 → 📏 성장에서 체중·키·머리둘레를 입력하면 곡선에 표시됩니다.</p>'}
+    <svg viewBox="0 0 ${W} ${H}" class="gchart" role="img" aria-label="성장 곡선">
+      <path d="${band(-1.881, 1.881)}" class="band1"/><path d="${band(-1.036, 1.036)}" class="band2"/>
+      ${zs.map(([z, n]) => `<path d="${curve(z)}" class="pl ${z === 0 ? 'p50' : ''}"/><text x="${R + 2}" y="${Y(valAt(tab, maxM, z)) + 3}" class="cl" text-anchor="end" dx="-2">${n}</text>`).join('')}
+      ${yt.map(v => `<text x="${L - 4}" y="${Y(v) + 3}" class="cl" text-anchor="end">${v}</text>`).join('')}
+      ${xt.map(m => `<text x="${X(m)}" y="${Bt + 14}" class="cl" text-anchor="middle">${m}</text>`).join('')}
+      <line x1="${L}" y1="${Bt}" x2="${R}" y2="${Bt}" class="axis"/>
+      ${pts.length > 1 ? `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.m).toFixed(1)},${Y(p.v).toFixed(1)}`).join('')}" class="mine"/>` : ''}
+      ${pts.map(p => `<circle cx="${X(p.m)}" cy="${Y(p.v)}" r="4" class="dot"><title>${p.m.toFixed(1)}개월 ${p.v}${unit}</title></circle>`).join('')}
+      <text x="${R}" y="${H - 2}" class="cl" text-anchor="end">개월</text><text x="4" y="${T + 4}" class="cl">${unit}</text>
+    </svg>
+    <p class="sm muted">진한 띠 15~85 백분위, 연한 띠 3~97 백분위. 한 번의 값보다 곡선을 따라 크는지가 중요합니다. 3 미만·97 초과이거나 백분위 선을 2개 이상 가로질러 떨어지면 소아과 상담 [확인필요 80%].</p>
+    <a class="src sm" href="${SRC.whoGrowth.u}" target="_blank" rel="noopener">출처: ${h(SRC.whoGrowth.t)}</a></section>`;
+}
+
+/* ───── FAQ ───── */
+let faqCat = 'all', faqQ = '';
+function viewFAQ() {
+  const q = faqQ.trim();
+  const list = FAQ.filter(f => (faqCat === 'all' || f.c === faqCat) && (!q || (f.q + f.a).includes(q)));
+  return `<input class="search" placeholder="질문 검색 (예: 통잠, 열)" value="${h(faqQ)}" id="fq">
+  <div class="chips">${Object.entries(FAQ_CAT).map(([k, l]) => `<button class="chip ${faqCat === k ? 'on' : ''}" data-fc="${k}">${l}</button>`).join('')}</div>
+  ${list.map((f, i) => `<details class="card guide" id="faq-${FAQ.indexOf(f)}"><summary><h3>Q. ${h(f.q)}</h3></summary><p>${h(f.a)}</p>${f.s.map(s => SRC[s] ? `<a class="src sm" href="${SRC[s].u}" target="_blank" rel="noopener">출처: ${h(SRC[s].t)}</a>` : '').join('')}</details>`).join('') || '<p class="muted">해당 질문이 없어요.</p>'}
+  <p class="muted sm">${FAQ.length}개 질문 · 개인 상황은 소아과와 상담하세요.</p>`;
+}
+
 /* ───── 월령별 가이드 ───── */
 function monthIndexFor(b) {
   if (!b) return 0;
@@ -354,8 +457,9 @@ function viewMonths() {
 
 /* ───── 가이드 ───── */
 function viewGuide() {
-  const modeBar = `<div class="seg mode"><label><input type="radio" name="gm" value="month" ${guideMode === 'month' ? 'checked' : ''}><span>📅 월령별</span></label><label><input type="radio" name="gm" value="topic" ${guideMode === 'topic' ? 'checked' : ''}><span>📚 주제별</span></label></div>`;
+  const modeBar = `<div class="seg mode">${[['month', '📅 월령별'], ['topic', '📚 주제별'], ['faq', '❓ FAQ']].map(([k, l]) => `<label><input type="radio" name="gm" value="${k}" ${guideMode === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
   if (guideMode === 'month' && !window.__openRed && !window.__openGuide) return modeBar + viewMonths();
+  if (guideMode === 'faq') return modeBar + viewFAQ();
   return modeBar + viewTopics();
 }
 function viewTopics() {
@@ -387,6 +491,7 @@ function viewSettings() {
     <label class="fld">이름(태명)<input id="s-name" value="${h(f.baby_name || '')}"></label>
     <label class="fld">출산예정일<input type="date" id="s-due" value="${h(f.due_date || '')}"></label>
     <label class="fld">출생일 <span class="muted sm">(태어나면 입력)</span><input type="date" id="s-birth" value="${h(f.birth_date || '')}"></label>
+    <label class="fld">성별 <span class="muted sm">(성장 곡선 기준, 이 기기에 저장)</span><select id="s-sex"><option value="g" ${(localStorage.getItem('bg.sex') || 'g') === 'g' ? 'selected' : ''}>여아</option><option value="b" ${localStorage.getItem('bg.sex') === 'b' ? 'selected' : ''}>남아</option></select></label>
     <button class="btn" id="s-save">저장</button></section>
   <section class="card"><h2>나</h2><label class="fld">기록에 표시될 내 이름<input id="s-me" value="${h(S().me)}"></label><button class="btn ghost" id="s-me-save">변경</button></section>
   <section class="card"><h2>가족 공유</h2>
@@ -523,6 +628,14 @@ function afterRender() {
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.edit]; openSheet(e.type, e); });
   v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { logDay = ymd(addAge(parseYMD(logDay), { d: +b.dataset.day })); render(); });
   v.querySelectorAll('[data-schedall]').forEach(b => b.onclick = () => { window.__schedAll = true; render(); });
+  v.querySelectorAll('[data-gk]').forEach(b => b.onclick = () => { growthKind = b.dataset.gk; render(); });
+  v.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { faqCat = b.dataset.fc; render(); });
+  const fq = $('#fq'); if (fq) fq.oninput = () => { faqQ = fq.value; const pos = fq.selectionStart; render(); const n = $('#fq'); n.focus(); n.setSelectionRange(pos, pos); };
+  const fw = $('#fw'), fb = $('#fb');
+  if (fw) fw.onchange = () => { localStorage.setItem('bg.wake', fw.value); render(); };
+  if (fb) fb.onchange = () => { localStorage.setItem('bg.bed', fb.value); render(); };
+  $('#fshuffle')?.addEventListener('click', ev => { ev.preventDefault(); localStorage.setItem('bg.shuffle', (+localStorage.getItem('bg.shuffle') || 0) + 1); render(); });
+  $('#s-sex')?.addEventListener('change', ev => { localStorage.setItem('bg.sex', ev.target.value); toast('저장했어요'); });
   v.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { monthSel = +b.dataset.msel; render(); window.scrollTo(0, 0); });
   v.querySelectorAll('input[name=gm]').forEach(r => r.onchange = () => { guideMode = r.value; window.__openRed = false; window.__openGuide = null; render(); });
   v.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { schedFilter = b.dataset.sf; render(); });
