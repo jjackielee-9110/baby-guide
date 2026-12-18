@@ -435,7 +435,7 @@ function importDigest(p, picked) {
   const ft = feeds.map(f => Date.parse(f.t)).sort((a, b) => a - b), gaps = ft.slice(1).map((t, i) => t - ft[i]).filter(g => g > 20 * 60000);
   const nightMs = sl.reduce((s2, [a, b]) => { let m = 0; for (let t = a; t < b; t += 300000) { const hh = new Date(t).getHours(); if (hh >= 20 || hh < 7) m += Math.min(300000, b - t); } return s2 + m; }, 0);
   const line = [gaps.length ? `수유 간격 평균 <b>${shortDur(gaps.reduce((a, b) => a + b, 0) / gaps.length)}</b>` : '', nightMs ? `밤잠(20~07시) <b>${shortDur(nightMs)}</b>` : '', ft.length ? `마지막 수유 <b>${fmtHM(new Date(ft[ft.length - 1]))}</b>` : ''].filter(Boolean).join(' · ');
-  const unsure = p.items.filter(i => i.warn && !/대략/.test(i.warn)).length;
+  const unsure = new Set(p.items.filter(i => i.warn && !/대략/.test(i.warn)).map(i => i.row || i)).size;
   const wt = its.find(i => i.type === 'growth' && i.data.kg);
   const tile = (ic, big, lab) => `<div class="dg-t"><span class="ic">${ic}</span><b>${big}</b><small>${lab}</small></div>`;
   return `${flags.length ? `<div class="dg-flag">🚨 확인해 주세요: ${flags.map(h).join(' · ')}</div>` : ''}
