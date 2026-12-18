@@ -414,6 +414,7 @@ function openImportPreview(pages, sourceLabel) {
         ${p.items.map((it, ii) => `<label class="imp-row ${it.dup ? 'dup' : ''}"><input type="checkbox" data-pi="${pi}" data-ii="${ii}" ${!it.dup && it.t ? 'checked' : ''} ${it.t ? '' : 'disabled'}>
           <span class="t">${it.t ? fmtMD(new Date(it.t)) + ' ' + fmtHM(new Date(it.t)) : '--:--'}</span><span>${TYPES[it.type].icon}</span>
           <span class="grow"><b>${TYPES[it.type].label}</b> <span class="muted">${h(evDetail({ ...it, t_end: it.t_end }))}</span>${it.warn ? ` <span class="warn">⚠️ ${h(it.warn)}</span>` : ''}${it.dup ? ' <span class="pill gray">이미 있음</span>' : ''}</span></label>`).join('') || '<p class="muted">읽은 항목이 없어요.</p>'}
+        ${(() => { const c = LogKit.checkTotals(p.rows, p.handoff); return c ? `<p class="note">⚠️ 기록지에 적힌 하루 합계와 줄 합이 달라요: ${h(c)} — 빠진 줄이나 잘못 읽은 칸이 있는지 사진과 비교해 주세요.</p>` : c === '' ? '<p class="muted sm">✓ 기록지 하루 합계와 줄 합이 맞아요.</p>' : ''; })()}
         ${p.handoff ? `<p class="note">인수인계 메모: ${h(p.handoff)}</p>` : ''}</div>`).join('')}
       <div class="actions"><button type="button" class="btn ghost" id="imp-cancel">취소</button><button type="submit" class="btn" id="imp-ok">${total}건 저장</button></div></form>`;
     dlg.querySelectorAll('[data-pdate]').forEach(inp => inp.onchange = () => { const p = pages[+inp.dataset.pdate]; p.date = inp.value || null; p.items = p.date ? LogKit.rowsToEvents(p.rows, p.date, { existing: Store.events() }) : []; draw(); });

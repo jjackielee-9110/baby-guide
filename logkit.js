@@ -196,6 +196,22 @@ function rangePattern(events, endDay, n, o = {}) {
   return { days, summary, trend };
 }
 
+/* 기록지 '하루 합계'(사진 인식 시 handoff_note 앞에 "합계: ..."로 옮겨짐)를 줄 합계와 비교 — 다르면 안내 문구 */
+function checkTotals(rows, note) {
+  const m = /합계\s*[:：]([^\n]*)/.exec(note || ''); if (!m) return null;
+  const g = re => { const x = re.exec(m[1]); return x ? +x[1] : null; };
+  const said = { ml: g(/분유\s*(\d+)/), feeds: g(/수유\s*(\d+)/), pee: g(/소변\s*(\d+)/), poo: g(/대변\s*(\d+)/) };
+  const rs = rows || [];
+  const got = {
+    ml: rs.reduce((a, r) => a + (r.formula_ml || 0) + (r.pumped_ml || 0), 0),
+    feeds: rs.filter(r => r.formula_ml || r.pumped_ml || r.breast_left_min || r.breast_right_min).length,
+    pee: rs.filter(r => r.pee).length, poo: rs.filter(r => r.poo).length,
+  };
+  const lab = { ml: ['분유', 'ml'], feeds: ['수유', '회'], pee: ['소변', '회'], poo: ['대변', '회'] };
+  const diff = Object.keys(lab).filter(k => said[k] != null && said[k] !== got[k]).map(k => `${lab[k][0]} 합계 ${said[k]}${lab[k][1]} ↔ 줄 합 ${got[k]}${lab[k][1]}`);
+  return diff.length ? diff.join(', ') : '';
+}
+
 /* Claude에게 보낼 응답 형식(JSON Schema) — 기록지 칸과 1:1 */
 const nul = t => ({ type: [t, 'null'] });
 const ROW_SCHEMA = {
@@ -224,17 +240,22 @@ const SHEET_SCHEMA = {
   required: ['pages'],
 };
 const SHEET_PROMPT = `사진은 신생아 돌봄 수기 기록지(산후도우미·부모가 손으로 쓴 표)입니다. 표의 각 줄을 위에서 아래로, 적힌 순서 그대로 rows에 옮겨 주세요.
-칸: 시각 | 분유(ml) | 모유 왼/오(분) | 소변 ✓ | 대변 ✓·색 | 잠든~깬 시각 | 체온·목욕·약·메모.
+칸: 시각 | 분유(ml) | (있으면) 모유 왼/오(분) | 기저귀(인쇄된 '소' '대' '정묽흰빨' 글자에 동그라미) | 잠든~깬 시각 | 체온·목욕·약·메모.
+(예전 양식은 소변 ✓ | 대변 ✓·색 칸이 따로 있어요. 둘 다 같은 규칙으로 읽으세요.)
 규칙:
 - 시각은 24시간 HH:MM. 오전/오후 표시가 없으면 앞뒤 줄 흐름(신생아는 2~3시간마다 수유)으로 판단하고, 판단이 애매하면 unsure에 적으세요.
 - 자정을 넘겨 이어 쓴 줄도 적힌 시각 그대로 쓰세요(날짜 계산은 앱이 합니다).
 - 잠 칸의 "~" 앞은 sleep_start, 뒤는 sleep_end. 잠만 적힌 줄은 time에 sleep_start를 넣으세요.
+- 기저귀 칸의 연한 회색 글자는 인쇄된 선택지예요. 동그라미·체크·밑줄 친 글자만 표시한 것으로 보고, 표시 없는 회색 글자는 무시하세요. '소'에 표시=pee true, '대'에 표시=poo true, 색 글자에 표시=poo_color.
 - 체크(✓, V, O, 동그라미)는 true. 빈칸은 null/false. 숫자만 있고 단위가 없으면 분유 칸이면 ml로 봅니다.
 - 대변 색: 정상(노랑·갈색·녹색, 약자 '정')=normal, 흰색·회색·연노랑('흰')=pale, 빨강·검정('빨')=red, 묽음·물설사('묽')=watery. 색이 안 적혀 있으면 null.
 - 오른쪽 아래 '작성 예시(기록 아님)' 상자와 '쓰는 법' 안내문은 기록이 아니니 무시하세요.
+- 표 아래 '하루 합계' 줄은 rows에 넣지 마세요. 적힌 값이 있으면 handoff_note 맨 앞에 "합계: 분유 OOOml, 수유 O회, 소변 O, 대변 O, 최장 잠 O시간, 마지막 수유 HH:MM" 형식으로 옮기세요(앱이 줄 합계와 비교합니다).
+- 머리의 '하루 기준 07:00 → 다음 날 07:00' 같은 안내와 '근무 ~' 시각은 기록이 아닙니다. 근무 시각이 적혀 있으면 writer 뒤에 괄호로 붙이세요(예: "이모님 (07:00~19:00)").
+- '주간 패턴판'(칸을 칠한 30분 격자) 사진이면 rows는 비우고 handoff_note에 "주간 패턴판 — 가져오기 대상 아님"이라고 적으세요.
 - 읽을 수 없는 글자는 추측해서 채우지 말고 null로 두고 unsure에 무엇이 안 읽혔는지 적으세요.
-- 여러 장이면 장마다 pages에 하나씩. 표 아래 특이사항·인수인계 칸은 handoff_note에.`;
+- 여러 장이면 장마다 pages에 하나씩. 표 아래 인수인계·특이사항 칸(다음 수유 예상, 떨어져 가는 물품 체크 포함)은 handoff_note에.`;
 
-const api = { parseTime, parseText, rowsToEvents, markDuplicates, dayPattern, rangePattern, SHEET_SCHEMA, SHEET_PROMPT, EMPTY_ROW, ymd, parseYMD };
+const api = { parseTime, parseText, rowsToEvents, markDuplicates, dayPattern, rangePattern, checkTotals, SHEET_SCHEMA, SHEET_PROMPT, EMPTY_ROW, ymd, parseYMD };
 if (typeof module !== 'undefined') module.exports = api; else root.LogKit = api;
 })(typeof window !== 'undefined' ? window : globalThis);
