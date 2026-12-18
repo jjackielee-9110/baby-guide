@@ -394,41 +394,98 @@ async function readSheetPhotos(files) {
 }
 
 function pagesToPreview(pages) {
-  const existing = Store.events();
+  const existing = Store.events(), psh = +(localStorage.getItem('bg.psh') || 0);
+  const build = p => {
+    const sh = Number.isInteger(p.day_start_hour) ? p.day_start_hour : psh;
+    if (!p.date) return [];
+    const o = { existing, startHour: sh };
+    return [...LogKit.pageExtrasToEvents(p, p.date, o), ...LogKit.rowsToEvents(p.rows || [], p.date, o)]
+      .map((it, i) => ({ ...it, _i: i })).sort((a, b) => (a.t ? Date.parse(a.t) : 9e15) - (b.t ? Date.parse(b.t) : 9e15) || a._i - b._i);
+  };
   return pages.map(p => {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : null;
-    return { date, writer: p.writer, handoff: p.handoff_note || p.handoff || null, rows: p.rows || [], items: date ? LogKit.rowsToEvents(p.rows || [], date, { existing }) : [] };
+    const pg = { ...p, date, writer: p.writer, handoff: p.handoff_note || p.handoff || null, supplies: p.supplies_low || [], rows: p.rows || [],
+      day_start_hour: Number.isInteger(p.day_start_hour) ? p.day_start_hour : psh };
+    pg.rebuild = () => { pg.items = build(pg); };
+    pg.rebuild();
+    return pg;
   });
+}
+
+/* 가져온 하루를 한눈에: 숫자 타일 + 24시간 띠 + 주의 신호 */
+const shortDur = ms => { const m = Math.round(ms / 60000), hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}시간${mm ? ` ${mm}분` : ''}` : `${mm}분`; };
+function importDigest(p, picked) {
+  const its = p.items.filter((it, i) => it.t && picked(i));
+  const feeds = its.filter(i => ['formula', 'pumped', 'breast'].includes(i.type));
+  const ml = feeds.reduce((s, i) => s + (+i.data.ml || 0), 0);
+  const di = its.filter(i => i.type === 'diaper');
+  const pee = di.filter(i => i.data.kind !== 'poo').length, poo = di.filter(i => i.data.kind !== 'pee').length;
+  const sl = its.filter(i => i.type === 'sleep' && i.t_end).map(i => [Date.parse(i.t), Date.parse(i.t_end)]);
+  const slMs = sl.reduce((s, [a, b]) => s + (b - a), 0), longest = sl.reduce((m, [a, b]) => Math.max(m, b - a), 0);
+  const sh = p.day_start_hour || 0, d0 = parseYMD(p.date), start = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), sh).getTime();
+  const W = 340, L = 6, RW = W - 12, X = t => L + RW * Math.min(1, Math.max(0, (t - start) / DAY));
+  const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(k => `<line x1="${L + RW * k / 24}" y1="14" x2="${L + RW * k / 24}" y2="58" class="grid"/><text x="${L + RW * k / 24}" y="10" text-anchor="middle" class="cl">${(sh + k) % 24}</text>`).join('');
+  const night = [...Array(24)].map((_, k) => { const hh = (sh + k) % 24; return hh >= 20 || hh < 7 ? `<rect x="${L + RW * k / 24}" y="16" width="${RW / 24 + .2}" height="40" fill="var(--c2)" opacity=".06"/>` : ''; }).join('');
+  const bars = sl.map(([a, b]) => `<rect x="${X(a).toFixed(1)}" y="18" width="${Math.max(2, X(b) - X(a)).toFixed(1)}" height="14" rx="4" fill="var(--c2)" opacity=".8"><title>수면 ${fmtHM(new Date(a))}~${fmtHM(new Date(b))}</title></rect>`).join('');
+  const fd = feeds.map(f => { const x = X(Date.parse(f.t)).toFixed(1); return `<rect x="${x - 1.4}" y="36" width="2.8" height="12" rx="1.4" fill="${P_FEED[f.type]}"/>${f.data.ml ? `<text x="${x}" y="57" text-anchor="middle" class="ml">${f.data.ml}</text>` : ''}`; }).join('');
+  const dp = di.map(p2 => `<circle cx="${X(Date.parse(p2.t)).toFixed(1)}" cy="64" r="2.6" fill="${p2.data.kind === 'pee' ? '#e8c547' : ['pale', 'red'].includes(p2.data.color) ? 'var(--red)' : '#8a5a2b'}"/>`).join('');
+  const flags = [];
+  di.filter(x => ['pale', 'red'].includes(x.data.color)).forEach(x => flags.push(`${fmtHM(new Date(x.t))} 대변 색 ${x.data.color === 'pale' ? '흰색·회색' : '빨강·검정'}`));
+  its.filter(x => x.type === 'temp' && +x.data.c >= 38).forEach(x => flags.push(`체온 ${x.data.c}도`));
+  const ft = feeds.map(f => Date.parse(f.t)).sort((a, b) => a - b), gaps = ft.slice(1).map((t, i) => t - ft[i]).filter(g => g > 20 * 60000);
+  const nightMs = sl.reduce((s2, [a, b]) => { let m = 0; for (let t = a; t < b; t += 300000) { const hh = new Date(t).getHours(); if (hh >= 20 || hh < 7) m += Math.min(300000, b - t); } return s2 + m; }, 0);
+  const line = [gaps.length ? `수유 간격 평균 <b>${shortDur(gaps.reduce((a, b) => a + b, 0) / gaps.length)}</b>` : '', nightMs ? `밤잠(20~07시) <b>${shortDur(nightMs)}</b>` : '', ft.length ? `마지막 수유 <b>${fmtHM(new Date(ft[ft.length - 1]))}</b>` : ''].filter(Boolean).join(' · ');
+  const unsure = p.items.filter(i => i.warn && !/대략/.test(i.warn)).length;
+  const tile = (ic, big, lab) => `<div class="dg-t"><span class="ic">${ic}</span><b>${big}</b><small>${lab}</small></div>`;
+  return `${flags.length ? `<div class="dg-flag">🚨 확인해 주세요: ${flags.map(h).join(' · ')}</div>` : ''}
+    <div class="dg-tiles">
+      ${tile('🍼', ml ? `${ml}<i>ml</i>` : `${feeds.length}<i>회</i>`, ml ? `${feeds.length}회 먹음` : '수유')}
+      ${tile('😴', slMs ? `${(slMs / 3600000).toFixed(1)}<i>시간</i>` : '–', longest ? `최장 ${shortDur(longest)}` : '잠')}
+      ${tile('💧', `${pee}`, '소변')}
+      ${tile('💩', `${poo}`, '대변')}
+    </div>
+    <svg class="dg-svg" viewBox="0 0 ${W} 70" role="img" aria-label="하루 흐름">${night}${ticks}${bars}${fd}${dp}</svg>
+    ${line ? `<p class="dg-line">${line}</p>` : ''}
+    <div class="legend sm"><span><i style="background:var(--c2)"></i>잠</span><span><i style="background:var(--c1)"></i>분유(숫자 ml)</span><span><i class="dot" style="background:#e8c547"></i>소변</span><span><i class="dot" style="background:#8a5a2b"></i>대변</span></div>
+    ${p.supplies.length || p.handoff || unsure ? `<div class="dg-notes">
+      ${p.supplies.length ? `<div>🛒 떨어져 가요: ${p.supplies.map(s => `<span class="pill amber">${h(s)}</span>`).join(' ')}</div>` : ''}
+      ${p.handoff ? `<div>💬 ${h(p.handoff)}</div>` : ''}
+      ${unsure ? `<div class="muted sm">⚠️ 읽기 애매한 칸 ${unsure}개 — 아래 목록에서 노란 표시를 확인해 주세요</div>` : ''}</div>` : ''}`;
 }
 
 function openImportPreview(pages, sourceLabel) {
   const dlg = $('#sheet');
+  const sel = pages.map(p => p.items.map(it => !it.dup && !!it.t));
+  const birth = fam().birth_date ? parseYMD(fam().birth_date) : null;
   const draw = () => {
-    const total = pages.reduce((s, p) => s + p.items.filter(i => !i.dup && i.t).length, 0);
+    const total = sel.flat().filter(Boolean).length;
     dlg.innerHTML = `<form method="dialog" class="sheet">
-      <h2>📝 ${h(sourceLabel)} 확인</h2>
-      <p class="muted sm">체크된 항목만 저장돼요. ⚠️는 읽기 애매했던 칸, "이미 있음"은 앱에 같은 기록이 있어 기본으로 뺐어요. 저장 후에도 타임라인에서 고칠 수 있어요.</p>
-      ${pages.map((p, pi) => `<div class="imp-page">
-        <label class="fld">기록지 날짜 ${pages.length > 1 ? `(${pi + 1}장)` : ''} <span class="muted sm">${p.writer ? '작성: ' + h(p.writer) : ''} · 자정 넘은 시각은 다음 날로 자동 계산</span><input type="date" data-pdate="${pi}" value="${h(p.date || '')}"></label>
-        ${!p.date ? '<p class="note">날짜를 읽지 못했어요. 날짜를 골라주세요.</p>' : ''}
-        ${p.items.map((it, ii) => `<label class="imp-row ${it.dup ? 'dup' : ''}"><input type="checkbox" data-pi="${pi}" data-ii="${ii}" ${!it.dup && it.t ? 'checked' : ''} ${it.t ? '' : 'disabled'}>
-          <span class="t">${it.t ? fmtMD(new Date(it.t)) + ' ' + fmtHM(new Date(it.t)) : '--:--'}</span><span>${TYPES[it.type].icon}</span>
-          <span class="grow"><b>${TYPES[it.type].label}</b> <span class="muted">${h(evDetail({ ...it, t_end: it.t_end }))}</span>${it.warn ? ` <span class="warn">⚠️ ${h(it.warn)}</span>` : ''}${it.dup ? ' <span class="pill gray">이미 있음</span>' : ''}</span></label>`).join('') || '<p class="muted">읽은 항목이 없어요.</p>'}
-        ${(() => { const c = LogKit.checkTotals(p.rows, p.handoff); return c ? `<p class="note">⚠️ 기록지에 적힌 하루 합계와 줄 합이 달라요: ${h(c)} — 빠진 줄이나 잘못 읽은 칸이 있는지 사진과 비교해 주세요.</p>` : c === '' ? '<p class="muted sm">✓ 기록지 하루 합계와 줄 합이 맞아요.</p>' : ''; })()}
-        ${p.handoff ? `<p class="note">인수인계 메모: ${h(p.handoff)}</p>` : ''}</div>`).join('')}
+      <h2>📝 ${h(sourceLabel)} 정리</h2>
+      ${pages.map((p, pi) => { const d = p.date ? parseYMD(p.date) : null; const dp = d && birth ? Math.round((d - birth) / DAY) : null;
+        return `<div class="imp-page">
+        <div class="dg-head"><div><b class="dg-date">${d ? `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})` : '날짜를 골라주세요'}</b>${dp != null && dp >= 0 ? ` <span class="pill gray">D+${dp}</span>` : ''}</div>${p.writer ? `<span class="pill green">✍️ ${h(p.writer)}</span>` : ''}</div>
+        ${p.date ? importDigest(p, i => sel[pi][i]) : '<p class="note">기록지 날짜를 읽지 못했어요. 아래에서 날짜를 골라주세요.</p>'}
+        <details class="dg-list" ${p.date ? '' : 'open'}><summary>항목 ${p.items.length}개 · 하나씩 보고 고르기 <span class="muted sm">(${sel[pi].filter(Boolean).length}개 저장 예정)</span></summary>
+          <label class="fld">기록지 날짜 <span class="muted sm">· ${p.day_start_hour ? `${p.day_start_hour}시 전 시각은 다음 날로` : '자정 넘은 시각은 다음 날로'} 자동 계산</span><input type="date" data-pdate="${pi}" value="${h(p.date || '')}"></label>
+          ${p.items.map((it, ii) => `<label class="imp-row ${it.dup ? 'dup' : ''}"><input type="checkbox" data-pi="${pi}" data-ii="${ii}" ${sel[pi][ii] ? 'checked' : ''} ${it.t ? '' : 'disabled'}>
+            <span class="t">${it.t ? fmtHM(new Date(it.t)) + (it.t_end ? '<br>~' + fmtHM(new Date(it.t_end)) : '') : '--:--'}</span><span class="ic">${TYPES[it.type].icon}</span>
+            <span class="grow"><b>${TYPES[it.type].label}</b> <span class="muted">${h(evDetail({ ...it, t_end: it.t_end }))}</span>${it.warn ? (/대략/.test(it.warn) ? ' <span class="muted sm">· 시각 대략</span>' : ` <span class="warn">⚠️ ${h(it.warn)}</span>`) : ''}${it.dup ? ' <span class="pill gray">이미 있음</span>' : ''}</span></label>`).join('') || '<p class="muted">읽은 항목이 없어요.</p>'}
+        </details></div>`; }).join('')}
       <div class="actions"><button type="button" class="btn ghost" id="imp-cancel">취소</button><button type="submit" class="btn" id="imp-ok">${total}건 저장</button></div></form>`;
-    dlg.querySelectorAll('[data-pdate]').forEach(inp => inp.onchange = () => { const p = pages[+inp.dataset.pdate]; p.date = inp.value || null; p.items = p.date ? LogKit.rowsToEvents(p.rows, p.date, { existing: Store.events() }) : []; draw(); });
-    const recount = () => { $('#imp-ok').textContent = `${dlg.querySelectorAll('[data-ii]:checked').length}건 저장`; };
-    dlg.querySelectorAll('[data-ii]').forEach(cb => cb.onchange = recount); recount();
+    dlg.querySelectorAll('[data-pdate]').forEach(inp => inp.onchange = () => { const p = pages[+inp.dataset.pdate]; p.date = inp.value || null; p.rebuild(); sel[+inp.dataset.pdate] = p.items.map(it => !it.dup && !!it.t); draw(); });
+    dlg.querySelectorAll('[data-ii]').forEach(cb => cb.onchange = () => { sel[+cb.dataset.pi][+cb.dataset.ii] = cb.checked; const open = [...dlg.querySelectorAll('details.dg-list')].map(x => x.open); const top = dlg.scrollTop; draw(); dlg.querySelectorAll('details.dg-list').forEach((x, i) => x.open = open[i]); dlg.scrollTop = top; });
     $('#imp-cancel').onclick = () => dlg.close();
     dlg.querySelector('form').onsubmit = () => {
       let n = 0;
-      dlg.querySelectorAll('[data-ii]:checked').forEach(cb => {
-        const it = pages[+cb.dataset.pi].items[+cb.dataset.ii];
-        Store.upsertEvent({ type: it.type, data: it.data, t: it.t, t_end: it.t_end ?? null, by_name: (pages[+cb.dataset.pi].writer || S().me) + ' (기록지)' });
+      pages.forEach((p, pi) => p.items.forEach((it, ii) => {
+        if (!sel[pi][ii] || !it.t) return;
+        Store.upsertEvent({ type: it.type, data: it.data, t: it.t, t_end: it.t_end ?? null, by_name: (p.writer || S().me) + ' (기록지)' });
         n++;
+      }));
+      pages.forEach(p => {
+        const note = [p.supplies.length ? `떨어져 가요: ${p.supplies.join(', ')}` : '', p.handoff || ''].filter(Boolean).join(' · ');
+        if (note && p.date) { Store.upsertEvent({ type: 'memo', data: { note: '[기록지 전할 말] ' + note, src: 'sheet' }, t: new Date(parseYMD(p.date).getTime() + ((p.day_start_hour || 0) + 23.9) * 3600000).toISOString(), by_name: (p.writer || S().me) + ' (기록지)' }); n++; }
       });
-      pages.forEach(p => { if (p.handoff && p.date) { Store.upsertEvent({ type: 'memo', data: { note: '[기록지 인수인계] ' + p.handoff, src: 'sheet' }, t: new Date(parseYMD(p.date).getTime() + 23.9 * 3600000).toISOString(), by_name: (p.writer || S().me) + ' (기록지)' }); n++; } });
       if (pages[0]?.date) { logDay = pages[0].date; logMode = 'pattern'; localStorage.setItem('bg.logmode', 'pattern'); }
       toast(`${n}건 저장했어요`);
     };

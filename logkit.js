@@ -81,12 +81,15 @@ function parseText(text, fallbackYear = new Date().getFullYear()) {
 }
 
 /* ───── 행 → 앱 기록(이벤트) ─────
-   기록지는 날짜 하루에서 시작해 자정을 넘겨 이어 쓸 수 있으므로, 시각이 6시간 넘게 거꾸로 가면 다음 날로 넘깁니다. */
+   기록지는 날짜 하루에서 시작해 자정을 넘겨 이어 쓸 수 있으므로, 시각이 6시간 넘게 거꾸로 가면 다음 날로 넘깁니다.
+   opts.startHour(하루 기준 N시)가 있으면 N시 전 시각은 무조건 다음 날입니다. */
 function rowsToEvents(rows, dateStr, opts = {}) {
   const base = parseYMD(dateStr);
   let offset = 0, last = null;
+  const sh = opts.startHour || 0;
   const at = (t, ref) => {
     const p = parseTime(t); if (!p) return null;
+    if (sh) return new Date(base.getFullYear(), base.getMonth(), base.getDate() + (p.h < sh ? 1 : 0), p.h, p.m);  // 하루 기준 N시 양식: N시 전은 다음 날
     let d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, p.h, p.m);
     if (ref != null && d < ref - 6 * 3600000) { offset++; d = new Date(d.getTime() + DAY); }
     return d;
@@ -121,6 +124,26 @@ function rowsToEvents(rows, dateStr, opts = {}) {
     const used = r.formula_ml != null || r.pumped_ml != null || r.breast_left_min != null || r.breast_right_min != null;
     if (note && !used) push('memo', { note });
   }
+  if (opts.existing) markDuplicates(out, opts.existing);
+  return out;
+}
+
+/* 기록지 머리·잠 띠 등 장(page) 단위 칸 → 기록. 잠 띠 시각은 하루 기준 시각(sh)보다 이르면 다음 날. */
+function pageExtrasToEvents(page, dateStr, opts = {}) {
+  const base = parseYMD(dateStr), sh = Number.isInteger(page.day_start_hour) ? page.day_start_hour : (opts.startHour || 0);
+  const at = (t, dayOff = 0) => { const p = parseTime(t); if (!p) return null; const off = (p.h < sh ? 1 : 0) + dayOff; return new Date(base.getFullYear(), base.getMonth(), base.getDate() + off, p.h, p.m); };
+  const fixed = h => new Date(base.getFullYear(), base.getMonth(), base.getDate() + (h < sh ? 1 : 0), h, 0);
+  const out = [];
+  for (const b of page.sleep_bands || []) {
+    const s = at(b.start); let e = at(b.end); if (!s) continue;
+    if (e && e <= s) e = new Date(e.getTime() + DAY);
+    out.push({ type: 'sleep', t: s.toISOString(), t_end: e ? e.toISOString() : null, data: { src: 'sheet' }, warn: e ? null : '깬 시각 없음', band: true });
+  }
+  const approx = '시각은 대략(기록지에 시각 칸 없음)';
+  if (page.temp_morning) out.push({ type: 'temp', t: fixed((sh + 1) % 24).toISOString(), data: { c: page.temp_morning, src: 'sheet' }, warn: approx });
+  if (page.temp_evening) out.push({ type: 'temp', t: fixed((sh + 13) % 24).toISOString(), data: { c: page.temp_evening, src: 'sheet' }, warn: approx });
+  if (page.bath) out.push({ type: 'bath', t: fixed((sh + 12) % 24).toISOString(), data: { src: 'sheet' }, warn: approx });
+  if (page.med) out.push({ type: 'med', t: fixed((sh + 2) % 24).toISOString(), data: { med: page.med, src: 'sheet' }, warn: approx });
   if (opts.existing) markDuplicates(out, opts.existing);
   return out;
 }
@@ -196,22 +219,6 @@ function rangePattern(events, endDay, n, o = {}) {
   return { days, summary, trend };
 }
 
-/* 기록지 '하루 합계'(사진 인식 시 handoff_note 앞에 "합계: ..."로 옮겨짐)를 줄 합계와 비교 — 다르면 안내 문구 */
-function checkTotals(rows, note) {
-  const m = /합계\s*[:：]([^\n]*)/.exec(note || ''); if (!m) return null;
-  const g = re => { const x = re.exec(m[1]); return x ? +x[1] : null; };
-  const said = { ml: g(/분유\s*(\d+)/), feeds: g(/수유\s*(\d+)/), pee: g(/소변\s*(\d+)/), poo: g(/대변\s*(\d+)/) };
-  const rs = rows || [];
-  const got = {
-    ml: rs.reduce((a, r) => a + (r.formula_ml || 0) + (r.pumped_ml || 0), 0),
-    feeds: rs.filter(r => r.formula_ml || r.pumped_ml || r.breast_left_min || r.breast_right_min).length,
-    pee: rs.filter(r => r.pee).length, poo: rs.filter(r => r.poo).length,
-  };
-  const lab = { ml: ['분유', 'ml'], feeds: ['수유', '회'], pee: ['소변', '회'], poo: ['대변', '회'] };
-  const diff = Object.keys(lab).filter(k => said[k] != null && said[k] !== got[k]).map(k => `${lab[k][0]} 합계 ${said[k]}${lab[k][1]} ↔ 줄 합 ${got[k]}${lab[k][1]}`);
-  return diff.length ? diff.join(', ') : '';
-}
-
 /* Claude에게 보낼 응답 형식(JSON Schema) — 기록지 칸과 1:1 */
 const nul = t => ({ type: [t, 'null'] });
 const ROW_SCHEMA = {
@@ -234,28 +241,33 @@ const SHEET_SCHEMA = {
     pages: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
       date: { ...nul('string'), description: '기록지 맨 위 날짜 YYYY-MM-DD, 안 적혀 있으면 null' },
       writer: nul('string'), handoff_note: nul('string'),
+      day_start_hour: { ...nul('integer'), description: "맨 아래 '하루 기준 N시' 의 N" },
+      sleep_bands: { type: 'array', description: '잠 띠에서 칠하거나 줄 그은 구간, 위 줄부터 순서대로', items: { type: 'object', additionalProperties: false,
+        properties: { start: { type: 'string', description: '24시간 HH:MM' }, end: { type: 'string', description: '24시간 HH:MM' } }, required: ['start', 'end'] } },
+      temp_morning: nul('number'), temp_evening: nul('number'), bath: { type: 'boolean' }, med: nul('string'),
+      supplies_low: { type: 'array', items: { type: 'string', enum: ['분유', '기저귀', '물티슈'] } },
       rows: { type: 'array', items: ROW_SCHEMA },
-    }, required: ['date', 'writer', 'handoff_note', 'rows'] } },
+    }, required: ['date', 'writer', 'handoff_note', 'day_start_hour', 'sleep_bands', 'temp_morning', 'temp_evening', 'bath', 'med', 'supplies_low', 'rows'] } },
   },
   required: ['pages'],
 };
-const SHEET_PROMPT = `사진은 신생아 돌봄 수기 기록지(산후도우미·부모가 손으로 쓴 표)입니다. 표의 각 줄을 위에서 아래로, 적힌 순서 그대로 rows에 옮겨 주세요.
-칸: 시각 | 분유(ml) | (있으면) 모유 왼/오(분) | 기저귀(인쇄된 '소' '대' '정묽흰빨' 글자에 동그라미) | 잠든~깬 시각 | 체온·목욕·약·메모.
-(예전 양식은 소변 ✓ | 대변 ✓·색 칸이 따로 있어요. 둘 다 같은 규칙으로 읽으세요.)
-규칙:
-- 시각은 24시간 HH:MM. 오전/오후 표시가 없으면 앞뒤 줄 흐름(신생아는 2~3시간마다 수유)으로 판단하고, 판단이 애매하면 unsure에 적으세요.
-- 자정을 넘겨 이어 쓴 줄도 적힌 시각 그대로 쓰세요(날짜 계산은 앱이 합니다).
-- 잠 칸의 "~" 앞은 sleep_start, 뒤는 sleep_end. 잠만 적힌 줄은 time에 sleep_start를 넣으세요.
-- 기저귀 칸의 연한 회색 글자는 인쇄된 선택지예요. 동그라미·체크·밑줄 친 글자만 표시한 것으로 보고, 표시 없는 회색 글자는 무시하세요. '소'에 표시=pee true, '대'에 표시=poo true, 색 글자에 표시=poo_color.
-- 체크(✓, V, O, 동그라미)는 true. 빈칸은 null/false. 숫자만 있고 단위가 없으면 분유 칸이면 ml로 봅니다.
-- 대변 색: 정상(노랑·갈색·녹색, 약자 '정')=normal, 흰색·회색·연노랑('흰')=pale, 빨강·검정('빨')=red, 묽음·물설사('묽')=watery. 색이 안 적혀 있으면 null.
-- 오른쪽 아래 '작성 예시(기록 아님)' 상자와 '쓰는 법' 안내문은 기록이 아니니 무시하세요.
-- 표 아래 '하루 합계' 줄은 rows에 넣지 마세요. 적힌 값이 있으면 handoff_note 맨 앞에 "합계: 분유 OOOml, 수유 O회, 소변 O, 대변 O, 최장 잠 O시간, 마지막 수유 HH:MM" 형식으로 옮기세요(앱이 줄 합계와 비교합니다).
-- 머리의 '하루 기준 07:00 → 다음 날 07:00' 같은 안내와 '근무 ~' 시각은 기록이 아닙니다. 근무 시각이 적혀 있으면 writer 뒤에 괄호로 붙이세요(예: "이모님 (07:00~19:00)").
-- '주간 패턴판'(칸을 칠한 30분 격자) 사진이면 rows는 비우고 handoff_note에 "주간 패턴판 — 가져오기 대상 아님"이라고 적으세요.
-- 읽을 수 없는 글자는 추측해서 채우지 말고 null로 두고 unsure에 무엇이 안 읽혔는지 적으세요.
-- 여러 장이면 장마다 pages에 하나씩. 표 아래 인수인계·특이사항 칸(다음 수유 예상, 떨어져 가는 물품 체크 포함)은 handoff_note에.`;
+const SHEET_PROMPT = `사진은 신생아 돌봄 수기 기록지입니다. 이모님·할머니·할아버지도 쓰는 종이라 글씨가 서툴거나 형식이 제각각일 수 있어요. 적힌 그대로 성실히 옮기되 추측으로 채우지 마세요.
+지금 양식(위에서 아래로):
+1) 머리: 날짜(date), '쓴 사람 ○표'에서 동그라미 친 사람(writer; 괄호 안에 직접 쓴 이름이면 그 이름).
+2) 😴 잠 띠: 30분 칸 24개짜리 줄 2개. 칸 위 숫자는 12시간 표기 시각이고 ☀️ 줄이 하루 시작 시각부터 12시간, 🌙 줄이 그다음 12시간입니다(맨 아래 '하루 기준 N시' 확인). 칠하거나 줄 그은 연속 구간마다 sleep_bands에 {start, end}를 24시간 HH:MM으로. 칸 하나 = 30분, 칸 왼쪽 굵은 선이 정시입니다. 반 칸만 칠했으면 15분 단위로 어림하세요. 띠 줄 끝에서 다음 줄 처음으로 이어 칠했으면 한 구간입니다.
+3) 체온 아침/저녁(temp_morning/temp_evening, 숫자만), 목욕 □(bath), 약 □ 옆 글씨(med).
+4) 🍼 먹고·싸고 표: 줄마다 rows 하나. 칸: 시각 | 분유 ml | (있으면) 모유 왼/오 분 | 기저귀 | 메모.
+   - 맨 위 연한 회색 '예시' 줄은 인쇄된 예시라 무시하세요.
+   - 시각은 "오후 3:30", "3시반", "15:30", "3:30" 등 제각각입니다. 24시간 HH:MM로 바꾸세요. 오전/오후가 없으면 앞뒤 줄 흐름(신생아는 2~3시간마다 먹음)과 잠 띠로 판단하고, 애매하면 unsure에 적으세요. 자정 넘은 줄도 적힌 시각 그대로(날짜 계산은 앱이 합니다).
+   - 기저귀 칸의 연한 회색 '소 대 정 묽 흰 빨'은 인쇄된 선택지입니다. 동그라미·체크·밑줄 친 글자만 표시로 보고 나머지는 무시. 소=pee, 대=poo, 정=normal, 묽=watery, 흰=pale, 빨=red. 손으로 "소변", "응가", "대" 등을 써도 같은 뜻.
+   - 숫자만 있고 단위가 없으면 분유 칸이면 ml. 메모 칸의 체온·목욕·약도 해당 필드에.
+   - 잠은 띠에 칠하는 게 기본이지만, 표에 "잠 3:00~5:20"처럼 적었으면 그 줄 sleep_start/sleep_end에 넣으세요.
+5) 전할 말: '떨어져 가요' 체크된 물품은 supplies_low, 줄에 쓴 글은 handoff_note.
+- 오른쪽 아래 '쓰는 법' 안내문은 기록이 아니니 무시. 뒷면에 이어 쓴 사진이면 같은 장의 rows 뒤에 이어 붙이세요.
+- 예전 양식(잠든~깬 칸, 소변·대변 칸이 따로 있는 표)도 같은 필드로 옮기세요. 그때 sleep_bands는 빈 배열.
+- '주간 패턴판'(7일짜리 격자) 사진이면 rows·sleep_bands는 비우고 handoff_note에 "주간 패턴판 — 가져오기 대상 아님".
+- 읽을 수 없는 글자는 null로 두고 unsure에 무엇이 안 읽혔는지 적으세요. 여러 장이면 장마다 pages에 하나씩.`;
 
-const api = { parseTime, parseText, rowsToEvents, markDuplicates, dayPattern, rangePattern, checkTotals, SHEET_SCHEMA, SHEET_PROMPT, EMPTY_ROW, ymd, parseYMD };
+const api = { parseTime, parseText, rowsToEvents, markDuplicates, dayPattern, rangePattern, pageExtrasToEvents, SHEET_SCHEMA, SHEET_PROMPT, EMPTY_ROW, ymd, parseYMD };
 if (typeof module !== 'undefined') module.exports = api; else root.LogKit = api;
 })(typeof window !== 'undefined' ? window : globalThis);
