@@ -5,3 +5,5 @@
 - 빌드 없음: 정적 파일(index.html, app.js, data.js, store.js, styles.css)
 - 공유 DB: Supabase. `supabase.sql`을 SQL Editor에서 1회 실행 후 `config.js`에 URL·anon key 입력
 - 콘텐츠·출처: `data.js` (각 항목에 출처·확신도)
+- 패턴·정리: 기록 탭 → 📊 패턴·정리 (7/14일 24시간 막대, 하루 시작 0/6/8시, 자동 요약·추세). 계산은 `logkit.js`
+- 수기 기록지: `sheet.html` 인쇄(A4, 하루 한 장) → 기록 탭 📷 사진으로 가져오기(설정에 Claude API 키, 이 기기에만 저장) 또는 ⌨️ 텍스트 붙여넣기

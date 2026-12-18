@@ -248,7 +248,13 @@ function daySummary(dayStr) {
   return { feeds: feeds.length, ml, sleepH: sleepMsInDay(d0) / 3600000, pee, poo };
 }
 
+let logMode = localStorage.getItem('bg.logmode') || 'log';
 function viewLog() {
+  const seg = `<div class="seg">${[['log', '✍️ 기록'], ['pattern', '📊 패턴·정리']].map(([k, l]) => `<label><input type="radio" name="lm" value="${k}" ${logMode === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
+  if (logMode === 'pattern') return seg + viewPattern();
+  return seg + viewLogDay();
+}
+function viewLogDay() {
   const s = daySummary(logDay);
   const ev = dayEvents(logDay);
   const isToday = logDay === ymd(new Date());
@@ -261,7 +267,7 @@ function viewLog() {
     ${statTile('🧷', '기저귀', `소${s.pee} · 대${s.poo}`, '')}
   </section>
   <section class="card"><h2>타임라인</h2>${ev.length ? ev.map(e => `<button class="evrow" data-edit="${e.id}"><span class="t">${fmtHM(new Date(e.t))}</span><span class="i">${TYPES[e.type]?.icon || '•'}</span><span class="grow"><b>${TYPES[e.type]?.label || e.type}</b> <span class="muted">${h(evDetail(e))}</span></span><span class="by sm">${h(e.by_name || '')}</span></button>`).join('') : '<p class="muted">아직 기록이 없어요. 위 버튼을 눌러 기록하세요.</p>'}</section>
-  <section class="card"><h2>최근 7일</h2>${weekCharts()}</section>
+  ${importCard()}
   ${growthCard()}`;
 }
 
@@ -281,6 +287,238 @@ function weekCharts() {
     return `<div class="chart"><div class="ct">${title} <span class="muted sm">(${unit})</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}"><line x1="0" y1="85" x2="${W}" y2="85" class="axis"/>${bars}</svg></div>`;
   };
   return chart('수유 횟수', 'feeds', '회', 'var(--c1)') + chart('수면', 'sleepH', '시간', 'var(--c2)', v => v.toFixed(1)) + chart('대변', 'poo', '회', 'var(--c3)');
+}
+
+/* ───── 패턴·정리 (24시간 막대) ───── */
+const P_FEED = { formula: 'var(--c1)', pumped: '#d9a441', breast: '#c76b98' };
+function viewPattern() {
+  const n = +(localStorage.getItem('bg.pn') || 7), sh = +(localStorage.getItem('bg.psh') || 0);
+  const today = ymd(new Date());
+  const R = LogKit.rangePattern(Store.events(), today, n, { startHour: sh });
+  const W = 340, L = 40, RW = W - L - 6, rh = 20, gap = 6, top = 18;
+  const H = top + n * (rh + gap) + 8;
+  const X = (t, d) => L + RW * (t - d.start) / DAY;
+  const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(k => { const x = L + RW * k / 24; const hh = (sh + k) % 24; return `<line x1="${x}" y1="${top - 3}" x2="${x}" y2="${H - 6}" class="grid"/><text x="${x}" y="11" text-anchor="middle" class="cl">${hh}</text>`; }).join('');
+  const rows = R.days.map((d, i) => {
+    const y = top + i * (rh + gap), dd = parseYMD(d.day);
+    const wd = '일월화수목금토'[dd.getDay()];
+    const sl = d.sleeps.map(([a, b]) => `<rect x="${X(a, d).toFixed(1)}" y="${y + 2}" width="${Math.max(1.5, X(b, d) - X(a, d)).toFixed(1)}" height="${rh - 4}" rx="3" fill="var(--c2)" opacity=".75"><title>수면 ${fmtHM(new Date(a))}~${fmtHM(new Date(b))} (${dur(b - a)})</title></rect>`).join('');
+    const fd = d.feeds.map(f => `<rect x="${(X(f.t, d) - 1.3).toFixed(1)}" y="${y}" width="2.6" height="${rh}" rx="1.3" fill="${P_FEED[f.type]}"><title>${TYPES[f.type].label} ${fmtHM(new Date(f.t))}${f.ml ? ' ' + f.ml + 'ml' : ''}</title></rect>`).join('');
+    const dp = d.diapers.map(p => `<circle cx="${X(p.t, d).toFixed(1)}" cy="${y + rh + 1.5}" r="2.2" fill="${p.kind === 'pee' ? '#e8c547' : p.color && p.color !== 'normal' ? 'var(--red)' : '#8a5a2b'}"><title>${KIND[p.kind] || '기저귀'} ${fmtHM(new Date(p.t))}</title></circle>`).join('');
+    const now = Date.now(), nowL = now >= d.start && now < d.end ? `<line x1="${X(now, d)}" y1="${y - 2}" x2="${X(now, d)}" y2="${y + rh + 2}" stroke="var(--red)" stroke-width="1.5"/>` : '';
+    return `<g class="prow" data-pday="${d.day}"><rect x="0" y="${y - 2}" width="${W}" height="${rh + 4}" fill="transparent"/><rect x="${L}" y="${y}" width="${RW}" height="${rh}" rx="4" class="pbg"/>
+      <text x="2" y="${y + 9}" class="cv">${fmtMD(dd)}</text><text x="2" y="${y + 19}" class="cl">${wd}${d.logged ? '' : ' ·'}</text>${sl}${fd}${dp}${nowL}</g>`;
+  }).join('');
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${n}일 수면·수유 패턴">${ticks}${rows}</svg>
+    <div class="legend sm"><span><i style="background:var(--c2)"></i>수면</span><span><i style="background:var(--c1)"></i>분유</span><span><i style="background:#c76b98"></i>모유</span><span><i style="background:#d9a441"></i>유축</span><span><i class="dot" style="background:#8a5a2b"></i>대변</span><span><i class="dot" style="background:#e8c547"></i>소변</span></div>`;
+  const s = R.summary;
+  const hm = ms => ms == null ? '-' : dur(ms);
+  const tiles = s ? `<section class="stats3">
+    ${statTile('🍼', '수유/일', `${s.feedCount.toFixed(1)}회`, s.avgGapMs ? `간격 ${hm(s.avgGapMs)}` : '')}
+    ${statTile('😴', '수면/일', `${(s.sleepMs / 3600000).toFixed(1)}시간`, `최장 ${hm(s.longestMs)}`)}
+    ${statTile('🍶', '분유·유축/일', s.ml ? `${Math.round(s.ml)} ml` : '-', s.ml && s.feedCount ? `1회 약 ${Math.round(s.ml / s.feedCount)} ml` : '')}
+  </section>` : '';
+  return `<div class="chips">${[7, 14].map(k => `<button class="chip ${n === k ? 'on' : ''}" data-pn="${k}">${k}일</button>`).join('')}
+    <span class="muted sm" style="align-self:center;margin-left:6px">하루 시작</span>${[0, 6, 8].map(k => `<button class="chip ${sh === k ? 'on' : ''}" data-psh="${k}">${k}시</button>`).join('')}</div>
+  ${tiles}
+  <section class="card"><h2>수면·수유 패턴 <small>날짜를 누르면 그날 기록</small></h2>${svg}</section>
+  <section class="card"><h2>자동 정리 <small>최근 ${n}일 중 기록 있는 ${s ? s.days : 0}일</small></h2>${s ? `<ul class="sum">${patternLines(R).map(t => `<li>${h(t)}</li>`).join('')}</ul><button class="btn ghost sm" id="p-copy">카톡용으로 복사</button>` : '<p class="muted">아직 기록이 없어요. 기록하거나 수기 기록지를 가져오면 여기에 정리돼요.</p>'}
+    <p class="muted sm">밤잠 = 20시~08시 사이 수면. 수유 간격은 20분 이내로 이어진 수유를 한 번으로 봐요. 기록이 빠진 날은 평균에서 빠집니다.</p></section>
+  <section class="card"><h2>최근 7일 막대</h2>${weekCharts()}</section>`;
+}
+function patternLines(R) {
+  const s = R.summary, t = R.trend; if (!s) return [];
+  const hm = ms => ms == null ? '-' : dur(ms);
+  const arrow = (x, unit, fmt, eps) => x && Math.abs(x.d) >= eps ? ` (최근 3일 ${fmt(x.r)}${unit}, 그 전보다 ${x.d > 0 ? '↑' : '↓'} ${fmt(Math.abs(x.d))}${unit})` : '';
+  const out = [];
+  out.push(`수유: 하루 평균 ${s.feedCount.toFixed(1)}회, 평균 간격 ${hm(s.avgGapMs)}${arrow(t?.feedCount, '회', v => v.toFixed(1), 0.8)}`);
+  if (s.ml) out.push(`분유·유축량: 하루 평균 ${Math.round(s.ml)} ml${arrow(t?.ml, ' ml', v => Math.round(v), 40)}`);
+  out.push(`수면: 하루 평균 ${(s.sleepMs / 3600000).toFixed(1)}시간 (밤 ${(s.nightMs / 3600000).toFixed(1)} · 낮 ${(s.dayMs / 3600000).toFixed(1)})${arrow(t?.sleepMs, '시간', v => (v / 3600000).toFixed(1), 3600000)}`);
+  out.push(`가장 길게 이어 잔 시간: 평균 ${hm(s.longestMs)}, 최장 ${hm(s.longestMaxMs)}${t?.longestMs && Math.abs(t.longestMs.d) >= 20 * 60000 ? ` — 최근 ${t.longestMs.d > 0 ? '늘어나는' : '줄어드는'} 중` : ''}`);
+  out.push(`기저귀: 소변 평균 ${s.pee.toFixed(1)}회, 대변 ${s.poo.toFixed(1)}회`);
+  const last = R.days[R.days.length - 1];
+  if (last.logged && last.feeds.length) out.push(`오늘 마지막 수유 ${fmtHM(new Date(last.feeds[last.feeds.length - 1].t))}`);
+  return out;
+}
+
+/* ───── 수기 기록지 가져오기 (사진 → Claude / 텍스트 붙여넣기) ───── */
+function importCard() {
+  const key = !!localStorage.getItem('bg.akey');
+  return `<section class="card"><h2>📝 수기 기록지 <small>이모님이 손으로 쓴 기록 옮기기</small></h2>
+    <div class="btnrow"><a class="btn ghost sm" href="sheet.html" target="_blank" rel="noopener">🖨️ 기록지 인쇄</a>
+    <button class="btn sm" id="imp-photo">📷 사진으로 가져오기</button>
+    <button class="btn ghost sm" id="imp-text">⌨️ 텍스트 붙여넣기</button></div>
+    ${key ? '' : '<p class="muted sm">사진 자동 인식은 설정 → "기록지 사진 인식"에 Claude API 키를 넣으면 켜져요. 키가 없으면 사진을 Claude 대화에 올려 받은 텍스트를 붙여넣어도 돼요.</p>'}
+    <input type="file" id="imp-file" accept="image/*" multiple hidden></section>`;
+}
+
+async function shrinkImage(file, max = 1800) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+
+let _anthropic = null;
+async function readSheetPhotos(files) {
+  const apiKey = localStorage.getItem('bg.akey');
+  if (!apiKey) throw new Error('설정에서 Claude API 키를 먼저 넣어주세요.');
+  if (!_anthropic) _anthropic = (await import('https://esm.sh/@anthropic-ai/sdk@1.22.0')).default;
+  const client = new _anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const images = [];
+  for (const f of files) images.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await shrinkImage(f) } });
+  const req = {
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    output_config: { effort: 'high', format: { type: 'json_schema', schema: LogKit.SHEET_SCHEMA } },
+    messages: [{ role: 'user', content: [...images, { type: 'text', text: LogKit.SHEET_PROMPT + `\n오늘 날짜: ${ymd(new Date())} (기록지에 연도가 없으면 이 연도로)` }] }],
+  };
+  let res;
+  try {
+    // 안전 분류기가 거절하면 서버가 다른 모델로 이어서 처리 (server-side fallback)
+    res = await client.beta.messages.create({ ...req, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+  } catch (e) {
+    if (e instanceof _anthropic.BadRequestError && /fallback/i.test(e.message)) res = await client.messages.create(req);
+    else if (e instanceof _anthropic.AuthenticationError) throw new Error('API 키가 맞지 않아요. 설정에서 다시 확인해주세요.');
+    else if (e instanceof _anthropic.RateLimitError) throw new Error('요청이 많아 잠시 막혔어요. 1분 뒤 다시 해주세요.');
+    else throw e;
+  }
+  if (res.stop_reason === 'refusal') throw new Error('사진을 읽지 못했어요(거절됨). 텍스트 붙여넣기를 이용해주세요.');
+  if (res.stop_reason === 'max_tokens') throw new Error('기록이 너무 길어 끊겼어요. 사진을 한 장씩 올려주세요.');
+  const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  return JSON.parse(text);
+}
+
+function pagesToPreview(pages) {
+  const existing = Store.events(), psh = +(localStorage.getItem('bg.psh') || 0);
+  const build = p => {
+    const sh = Number.isInteger(p.day_start_hour) ? p.day_start_hour : psh;
+    if (!p.date) return [];
+    const o = { existing, startHour: sh };
+    return [...LogKit.pageExtrasToEvents(p, p.date, o), ...LogKit.rowsToEvents(p.rows || [], p.date, o)]
+      .map((it, i) => ({ ...it, _i: i })).sort((a, b) => (a.t ? Date.parse(a.t) : 9e15) - (b.t ? Date.parse(b.t) : 9e15) || a._i - b._i);
+  };
+  return pages.map(p => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : null;
+    const pg = { ...p, date, writer: p.writer, handoff: p.handoff_note || p.handoff || null, supplies: p.supplies_low || [], rows: p.rows || [],
+      day_start_hour: Number.isInteger(p.day_start_hour) ? p.day_start_hour : psh };
+    pg.rebuild = () => { pg.items = build(pg); };
+    pg.rebuild();
+    return pg;
+  });
+}
+
+/* 가져온 하루를 한눈에: 숫자 타일 + 24시간 띠 + 주의 신호 */
+const shortDur = ms => { const m = Math.round(ms / 60000), hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}시간${mm ? ` ${mm}분` : ''}` : `${mm}분`; };
+function importDigest(p, picked) {
+  const its = p.items.filter((it, i) => it.t && picked(i));
+  const feeds = its.filter(i => ['formula', 'pumped', 'breast'].includes(i.type));
+  const ml = feeds.reduce((s, i) => s + (+i.data.ml || 0), 0);
+  const di = its.filter(i => i.type === 'diaper');
+  const pee = di.filter(i => i.data.kind !== 'poo').length, poo = di.filter(i => i.data.kind !== 'pee').length;
+  const sl = its.filter(i => i.type === 'sleep' && i.t_end).map(i => [Date.parse(i.t), Date.parse(i.t_end)]);
+  const slMs = sl.reduce((s, [a, b]) => s + (b - a), 0), longest = sl.reduce((m, [a, b]) => Math.max(m, b - a), 0);
+  const sh = p.day_start_hour || 0, d0 = parseYMD(p.date), start = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), sh).getTime();
+  const W = 340, L = 6, RW = W - 12, X = t => L + RW * Math.min(1, Math.max(0, (t - start) / DAY));
+  const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(k => `<line x1="${L + RW * k / 24}" y1="14" x2="${L + RW * k / 24}" y2="58" class="grid"/><text x="${L + RW * k / 24}" y="10" text-anchor="middle" class="cl">${(sh + k) % 24}</text>`).join('');
+  const night = [...Array(24)].map((_, k) => { const hh = (sh + k) % 24; return hh >= 20 || hh < 7 ? `<rect x="${L + RW * k / 24}" y="16" width="${RW / 24 + .2}" height="40" fill="var(--c2)" opacity=".06"/>` : ''; }).join('');
+  const bars = sl.map(([a, b]) => `<rect x="${X(a).toFixed(1)}" y="18" width="${Math.max(2, X(b) - X(a)).toFixed(1)}" height="14" rx="4" fill="var(--c2)" opacity=".8"><title>수면 ${fmtHM(new Date(a))}~${fmtHM(new Date(b))}</title></rect>`).join('');
+  const fd = feeds.map(f => { const x = X(Date.parse(f.t)).toFixed(1); return `<rect x="${x - 1.4}" y="36" width="2.8" height="12" rx="1.4" fill="${P_FEED[f.type]}"/>${f.data.ml ? `<text x="${x}" y="57" text-anchor="middle" class="ml">${f.data.ml}</text>` : ''}`; }).join('');
+  const dp = di.map(p2 => `<circle cx="${X(Date.parse(p2.t)).toFixed(1)}" cy="64" r="2.6" fill="${p2.data.kind === 'pee' ? '#e8c547' : ['pale', 'red'].includes(p2.data.color) ? 'var(--red)' : '#8a5a2b'}"/>`).join('');
+  const flags = [];
+  di.filter(x => ['pale', 'red'].includes(x.data.color)).forEach(x => flags.push(`${fmtHM(new Date(x.t))} 대변 색 ${x.data.color === 'pale' ? '흰색·회색' : '빨강·검정'}`));
+  its.filter(x => x.type === 'temp' && +x.data.c >= 38).forEach(x => flags.push(`체온 ${x.data.c}도`));
+  const ft = feeds.map(f => Date.parse(f.t)).sort((a, b) => a - b), gaps = ft.slice(1).map((t, i) => t - ft[i]).filter(g => g > 20 * 60000);
+  const nightMs = sl.reduce((s2, [a, b]) => { let m = 0; for (let t = a; t < b; t += 300000) { const hh = new Date(t).getHours(); if (hh >= 20 || hh < 7) m += Math.min(300000, b - t); } return s2 + m; }, 0);
+  const line = [gaps.length ? `수유 간격 평균 <b>${shortDur(gaps.reduce((a, b) => a + b, 0) / gaps.length)}</b>` : '', nightMs ? `밤잠(20~07시) <b>${shortDur(nightMs)}</b>` : '', ft.length ? `마지막 수유 <b>${fmtHM(new Date(ft[ft.length - 1]))}</b>` : ''].filter(Boolean).join(' · ');
+  const unsure = new Set(p.items.filter(i => i.warn && !/대략/.test(i.warn)).map(i => i.row || i)).size;
+  const wt = its.find(i => i.type === 'growth' && i.data.kg);
+  const tile = (ic, big, lab) => `<div class="dg-t"><span class="ic">${ic}</span><b>${big}</b><small>${lab}</small></div>`;
+  return `${flags.length ? `<div class="dg-flag">🚨 확인해 주세요: ${flags.map(h).join(' · ')}</div>` : ''}
+    <div class="dg-tiles">
+      ${tile('🍼', ml ? `${ml}<i>ml</i>` : `${feeds.length}<i>회</i>`, ml ? `${feeds.length}회 먹음` : '수유')}
+      ${tile('😴', slMs ? `${(slMs / 3600000).toFixed(1)}<i>시간</i>` : '–', longest ? `최장 ${shortDur(longest)}` : '잠')}
+      ${tile('💧', `${pee}`, '소변')}
+      ${tile('💩', `${poo}`, '대변')}
+    </div>
+    <svg class="dg-svg" viewBox="0 0 ${W} 70" role="img" aria-label="하루 흐름">${night}${ticks}${bars}${fd}${dp}</svg>
+    ${line ? `<p class="dg-line">${line}</p>` : ''}
+    <div class="legend sm"><span><i style="background:var(--c2)"></i>잠</span><span><i style="background:var(--c1)"></i>분유(숫자 ml)</span><span><i class="dot" style="background:#e8c547"></i>소변</span><span><i class="dot" style="background:#8a5a2b"></i>대변</span></div>
+    ${wt ? `<p class="dg-line">⚖️ 몸무게 <b>${wt.data.kg} kg</b>${(() => { const t0 = Date.parse(wt.t), prev = Store.events().filter(e => !e.deleted && e.type === 'growth' && e.data?.kg && Date.parse(e.t) < t0 - 3600000).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+      if (!prev) return ''; const g = Math.round((wt.data.kg - prev.data.kg) * 1000), days = Math.max(1, Math.round((t0 - Date.parse(prev.t)) / DAY));
+      return ` <span class="muted sm">· ${fmtMD(new Date(prev.t))} ${prev.data.kg}kg보다 ${g >= 0 ? '+' : ''}${g}g (${days}일, 하루 ${g >= 0 ? '+' : ''}${Math.round(g / days)}g)</span>`; })()}</p>` : ''}
+    ${p.supplies.length || p.handoff || unsure ? `<div class="dg-notes">
+      ${p.supplies.length ? `<div>🛒 떨어져 가요: ${p.supplies.map(s => `<span class="pill amber">${h(s)}</span>`).join(' ')}</div>` : ''}
+      ${p.handoff ? `<div>💬 ${h(p.handoff)}</div>` : ''}
+      ${unsure ? `<div class="muted sm">⚠️ 읽기 애매한 칸 ${unsure}개 — 아래 목록에서 노란 표시를 확인해 주세요</div>` : ''}</div>` : ''}`;
+}
+
+function openImportPreview(pages, sourceLabel) {
+  const dlg = $('#sheet');
+  const sel = pages.map(p => p.items.map(it => !it.dup && !!it.t));
+  const birth = fam().birth_date ? parseYMD(fam().birth_date) : null;
+  const draw = () => {
+    const total = sel.flat().filter(Boolean).length;
+    dlg.innerHTML = `<form method="dialog" class="sheet">
+      <h2>📝 ${h(sourceLabel)} 정리</h2>
+      ${pages.map((p, pi) => { const d = p.date ? parseYMD(p.date) : null; const dp = d && birth ? Math.round((d - birth) / DAY) : null;
+        return `<div class="imp-page">
+        <div class="dg-head"><div><b class="dg-date">${d ? `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})` : '날짜를 골라주세요'}</b>${dp != null && dp >= 0 ? ` <span class="pill gray">D+${dp}</span>` : ''}</div>${p.writer ? `<span class="pill green">✍️ ${h(p.writer)}</span>` : ''}</div>
+        ${p.date ? importDigest(p, i => sel[pi][i]) : '<p class="note">기록지 날짜를 읽지 못했어요. 아래에서 날짜를 골라주세요.</p>'}
+        <details class="dg-list" ${p.date ? '' : 'open'}><summary>항목 ${p.items.length}개 · 하나씩 보고 고르기 <span class="muted sm">(${sel[pi].filter(Boolean).length}개 저장 예정)</span></summary>
+          <label class="fld">기록지 날짜 <span class="muted sm">· ${p.day_start_hour ? `${p.day_start_hour}시 전 시각은 다음 날로` : '자정 넘은 시각은 다음 날로'} 자동 계산</span><input type="date" data-pdate="${pi}" value="${h(p.date || '')}"></label>
+          ${p.items.map((it, ii) => `<label class="imp-row ${it.dup ? 'dup' : ''}"><input type="checkbox" data-pi="${pi}" data-ii="${ii}" ${sel[pi][ii] ? 'checked' : ''} ${it.t ? '' : 'disabled'}>
+            <span class="t">${it.t ? fmtHM(new Date(it.t)) + (it.t_end ? '<br>~' + fmtHM(new Date(it.t_end)) : '') : '--:--'}</span><span class="ic">${TYPES[it.type].icon}</span>
+            <span class="grow"><b>${TYPES[it.type].label}</b> <span class="muted">${h(evDetail({ ...it, t_end: it.t_end }))}</span>${it.warn ? (/대략/.test(it.warn) ? ' <span class="muted sm">· 시각 대략</span>' : ` <span class="warn">⚠️ ${h(it.warn)}</span>`) : ''}${it.dup ? ' <span class="pill gray">이미 있음</span>' : ''}</span></label>`).join('') || '<p class="muted">읽은 항목이 없어요.</p>'}
+        </details></div>`; }).join('')}
+      <div class="actions"><button type="button" class="btn ghost" id="imp-cancel">취소</button><button type="submit" class="btn" id="imp-ok">${total}건 저장</button></div></form>`;
+    dlg.querySelectorAll('[data-pdate]').forEach(inp => inp.onchange = () => { const p = pages[+inp.dataset.pdate]; p.date = inp.value || null; p.rebuild(); sel[+inp.dataset.pdate] = p.items.map(it => !it.dup && !!it.t); draw(); });
+    dlg.querySelectorAll('[data-ii]').forEach(cb => cb.onchange = () => { sel[+cb.dataset.pi][+cb.dataset.ii] = cb.checked; const open = [...dlg.querySelectorAll('details.dg-list')].map(x => x.open); const top = dlg.scrollTop; draw(); dlg.querySelectorAll('details.dg-list').forEach((x, i) => x.open = open[i]); dlg.scrollTop = top; });
+    $('#imp-cancel').onclick = () => dlg.close();
+    dlg.querySelector('form').onsubmit = () => {
+      let n = 0;
+      pages.forEach((p, pi) => p.items.forEach((it, ii) => {
+        if (!sel[pi][ii] || !it.t) return;
+        Store.upsertEvent({ type: it.type, data: it.data, t: it.t, t_end: it.t_end ?? null, by_name: (p.writer || S().me) + ' (기록지)' });
+        n++;
+      }));
+      pages.forEach(p => {
+        const note = [p.supplies.length ? `떨어져 가요: ${p.supplies.join(', ')}` : '', p.handoff || ''].filter(Boolean).join(' · ');
+        if (note && p.date) { Store.upsertEvent({ type: 'memo', data: { note: '[기록지 전할 말] ' + note, src: 'sheet' }, t: new Date(parseYMD(p.date).getTime() + ((p.day_start_hour || 0) + 23.9) * 3600000).toISOString(), by_name: (p.writer || S().me) + ' (기록지)' }); n++; }
+      });
+      if (pages[0]?.date) { logDay = pages[0].date; logMode = 'pattern'; localStorage.setItem('bg.logmode', 'pattern'); }
+      toast(`${n}건 저장했어요`);
+    };
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+
+function openTextImport() {
+  const dlg = $('#sheet');
+  dlg.innerHTML = `<form method="dialog" class="sheet"><h2>⌨️ 텍스트로 가져오기</h2>
+    <p class="muted sm">기록지 내용을 아래 형식으로 붙여넣으세요. Claude 대화에 기록지 사진을 올리면 이 형식으로 정리해 드려요.</p>
+    <textarea id="imp-ta" rows="10" class="ta" placeholder="날짜 2027-01-20
+07:10 분유 80 소변
+08:00~09:30 수면
+09:40 모유 좌10 우5 대변 묽음
+22:40~01:10 잠
+01:30 분유 90
+03:10 분유 120 소대 메모 많이 토함"></textarea>
+    <label class="fld">날짜 줄이 없을 때 쓸 날짜<input type="date" id="imp-d" value="${logDay}"></label>
+    <div class="actions"><button type="button" class="btn ghost" id="imp-c">취소</button><button type="button" class="btn" id="imp-go">확인하기</button></div></form>`;
+  $('#imp-c').onclick = () => dlg.close();
+  $('#imp-go').onclick = () => {
+    const days = LogKit.parseText($('#imp-ta').value, +($('#imp-d').value || logDay).slice(0, 4));
+    if (!days.length) return toast('읽을 수 있는 줄이 없어요');
+    const pages = days.map(d => ({ date: d.date || $('#imp-d').value, writer: null, handoff_note: null, rows: d.rows }));
+    openImportPreview(pagesToPreview(pages), '붙여넣은 기록');
+  };
+  dlg.showModal();
 }
 
 /* ───── 일정 ───── */
@@ -572,6 +810,10 @@ function viewSettings() {
   <section class="card"><h2>폰 홈 화면에 앱으로 설치</h2>
     <p><b>iPhone:</b> Safari로 열기 → 공유 버튼 → <b>홈 화면에 추가</b></p>
     <p><b>Android:</b> Chrome 메뉴(⋮) → <b>앱 설치</b> 또는 홈 화면에 추가</p></section>
+  ${role() === 'nanny' ? '' : `<section class="card"><h2>기록지 사진 인식 <small>이 기기에만 저장</small></h2>
+    <p class="sm">수기 기록지 사진을 Claude가 읽어 기록으로 옮겨요. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>에서 만든 API 키가 필요해요(claude.ai 구독과 별도, 사용량만큼 과금). 키는 이 폰 브라우저에만 저장되고 가족과 공유되지 않아요. 월 사용 한도를 걸어둔 키를 쓰세요.</p>
+    <label class="fld">Claude API 키<input id="s-akey" type="password" autocomplete="off" placeholder="sk-ant-..." value="${localStorage.getItem('bg.akey') ? '••••••••' : ''}"></label>
+    <button class="btn ghost" id="s-akey-save">저장</button> ${localStorage.getItem('bg.akey') ? '<button class="btn ghost danger" id="s-akey-del">키 지우기</button>' : ''}</section>`}
   <section class="card"><h2>데이터</h2><button class="btn ghost" id="s-export">기록 내보내기 (JSON)</button> <button class="btn ghost danger" id="s-leave">이 기기에서 가족 나가기</button></section>`;
 }
 
@@ -696,6 +938,23 @@ function afterRender() {
   v.querySelectorAll('[data-stop]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.stop]; Store.upsertEvent({ ...e, t_end: new Date().toISOString() }); toast('종료했어요'); });
   v.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => quickLog(b.dataset.quick));
   v.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const e = S().events[b.dataset.edit]; openSheet(e.type, e); });
+  v.querySelectorAll('input[name=lm]').forEach(r => r.onchange = () => { logMode = r.value; localStorage.setItem('bg.logmode', logMode); render(); });
+  v.querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { localStorage.setItem('bg.pn', b.dataset.pn); render(); });
+  v.querySelectorAll('[data-psh]').forEach(b => b.onclick = () => { localStorage.setItem('bg.psh', b.dataset.psh); render(); });
+  v.querySelectorAll('[data-pday]').forEach(g => g.onclick = () => { logDay = g.dataset.pday; logMode = 'log'; localStorage.setItem('bg.logmode', 'log'); render(); window.scrollTo(0, 0); });
+  $('#p-copy')?.addEventListener('click', async () => { const n = +(localStorage.getItem('bg.pn') || 7); const R = LogKit.rangePattern(Store.events(), ymd(new Date()), n, { startHour: +(localStorage.getItem('bg.psh') || 0) }); const t = `[${fam().baby_name || '아기'} 최근 ${n}일 정리]\n` + patternLines(R).map(x => '• ' + x).join('\n'); try { await navigator.clipboard.writeText(t); toast('복사했어요'); } catch { toast('복사 실패'); } });
+  $('#imp-text')?.addEventListener('click', openTextImport);
+  $('#imp-photo')?.addEventListener('click', () => { if (!localStorage.getItem('bg.akey')) { toast('설정에서 Claude API 키를 먼저 넣어주세요'); return setTab('settings'); } $('#imp-file').click(); });
+  $('#imp-file')?.addEventListener('change', async ev => {
+    const files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
+    const dlg = $('#sheet');
+    dlg.innerHTML = `<div class="sheet"><h2>📷 기록지 읽는 중…</h2><p class="muted">사진 ${files.length}장을 Claude가 읽고 있어요. 30초~1분 걸릴 수 있어요.</p><div class="spin"></div></div>`;
+    dlg.showModal();
+    try { const out = await readSheetPhotos(files); openImportPreview(pagesToPreview(out.pages || []), `사진 ${files.length}장`); }
+    catch (e) { dlg.innerHTML = `<div class="sheet"><h2>읽기 실패</h2><p>${h(e.message || e)}</p><div class="actions"><button class="btn" id="imp-x">닫기</button></div></div>`; $('#imp-x').onclick = () => dlg.close(); }
+  });
+  $('#s-akey-save')?.addEventListener('click', () => { const k = $('#s-akey').value.trim(); if (!k || k.startsWith('•')) return toast('키를 입력하세요'); if (!k.startsWith('sk-ant-')) return toast('sk-ant- 로 시작하는 키가 아니에요'); localStorage.setItem('bg.akey', k); toast('저장했어요'); render(); });
+  $('#s-akey-del')?.addEventListener('click', () => { localStorage.removeItem('bg.akey'); toast('지웠어요'); render(); });
   v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { logDay = ymd(addAge(parseYMD(logDay), { d: +b.dataset.day })); render(); });
   v.querySelectorAll('[data-schedall]').forEach(b => b.onclick = () => { window.__schedAll = true; render(); });
   v.querySelectorAll('[data-hoff]').forEach(b => b.onclick = () => { localStorage.setItem('bg.hoff', b.dataset.hoff); render(); });

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아기 돌봄 기록지 (인쇄용)</title>
+<style>
+  @page { size: A4 portrait; margin: 9mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; color: #111; background: #eee; }
+  .ctrl { max-width: 760px; margin: 12px auto; background: #fff; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.7; }
+  .ctrl label { margin-right: 10px; white-space: nowrap; }
+  .ctrl input, .ctrl select { font-size: 14px; padding: 4px 6px; }
+  .ctrl button { font-size: 15px; font-weight: 700; padding: 8px 16px; border: 0; border-radius: 10px; background: #e07a5f; color: #fff; }
+  .page { width: 192mm; height: 276mm; overflow: hidden; margin: 0 auto 12px; background: #fff; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .top { display: flex; align-items: baseline; gap: 4mm; border-bottom: 0.7mm solid #111; padding-bottom: 1.5mm; }
+  .top h1 { font-size: 15pt; margin: 0; flex: none; }
+  .top .dt { font-size: 15pt; font-weight: 800; flex: 1; text-align: right; }
+  .top .dt small { font-size: 11pt; font-weight: 700; color: #444; }
+  .blank { display: inline-block; border-bottom: 0.3mm solid #555; min-width: 11mm; text-align: center; }
+  .who { font-size: 12pt; margin-top: 1.6mm; display: flex; gap: 3.5mm; align-items: center; flex-wrap: wrap; }
+  .who b { font-size: 11pt; }
+  .opt { color: #555; }
+  .k { display: inline-block; width: 4.6mm; height: 4.6mm; border: 0.35mm solid #333; vertical-align: -0.8mm; margin-right: 0.8mm; }
+  h2 { font-size: 12pt; margin: 2.6mm 0 1mm; } h2 small { font-weight: 400; font-size: 10pt; color: #444; }
+  .band { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .band td { border: 0.25mm solid #888; height: 8.5mm; padding: 0; }
+  .band td.h { border-left: 0.5mm solid #222; }
+  .band td.n { background: #eef0f6; }
+  .band th { font-size: 11pt; font-weight: 800; text-align: left; padding: 0 0 0.3mm 0.4mm; white-space: nowrap; }
+  .band td.lab { border: 0; font-size: 11pt; text-align: center; background: none; }
+  .band tr.gap td { height: 1.8mm; border: 0; background: none; }
+  .day { font-size: 12pt; margin-top: 2mm; display: flex; gap: 4.5mm; flex-wrap: wrap; }
+  .day .bl { display: inline-block; border-bottom: 0.3mm solid #555; min-width: 15mm; }
+  table.log { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .log th, .log td { border: 0.3mm solid #444; text-align: center; }
+  .log th { background: #f1ece6; padding: 1.2mm 0.5mm; font-size: 11.5pt; font-weight: 800; line-height: 1.15; }
+  .log th small { display: block; font-weight: 400; font-size: 8.5pt; color: #444; }
+  .log td { height: 9.6mm; font-size: 12pt; }
+  .log td.ch { color: #9a9a9a; font-size: 12.5pt; white-space: nowrap; }
+  .log td.ch b { font-weight: 400; display: inline-block; width: 7.5mm; }
+  .log td.ch i { font-style: normal; font-size: 10.5pt; border-left: 0.25mm dashed #aaa; padding-left: 1.5mm; margin-left: 0.5mm; letter-spacing: 1.1mm; }
+  .log td.lr { position: relative; } .log td.lr::after { content: ""; position: absolute; left: 50%; top: 15%; bottom: 15%; border-left: 0.2mm dashed #999; }
+  .log tr.ex td { color: #a8a8a8; font-size: 11pt; }
+  .log tr.ex td .c { display: inline-block; border: 0.35mm solid #a8a8a8; border-radius: 50%; width: 6.5mm; line-height: 5.8mm; }
+  .log tr.ex td:first-child small { display: block; font-size: 7.5pt; }
+  .bottom { display: grid; grid-template-columns: 1fr 70mm; gap: 2.5mm; margin-top: 2mm; flex: 1; min-height: 0; }
+  .box { border: 0.3mm solid #444; border-radius: 1.5mm; padding: 1.5mm 2.5mm; font-size: 10.5pt; overflow: hidden; line-height: 1.55; }
+  .box h3 { margin: 0 0 0.6mm; font-size: 11pt; }
+  .lines { background: repeating-linear-gradient(#fff 0 7.6mm, #bbb 7.6mm 7.9mm); height: 23.7mm; }
+  .help { font-size: 9.8pt; line-height: 1.5; }
+  .warn { font-size: 9.8pt; margin-top: 0.8mm; border-top: 0.2mm dashed #999; padding-top: 0.6mm; }
+  .foot { font-size: 7.5pt; color: #888; text-align: right; margin-top: 1mm; }
+  .wk { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 2mm; }
+  .wk th, .wk td { border: 0.2mm solid #999; padding: 0; font-size: 7.6pt; }
+  .wk th { border: 0; text-align: left; padding-left: 0.3mm; }
+  .wk td.d { font-size: 8.5pt; font-weight: 700; text-align: left; padding-left: 1mm; border: 0.3mm solid #444; line-height: 1.25; }
+  .wk td.d small { display: block; font-weight: 400; color: #555; font-size: 7pt; }
+  .wk tr.s td.c { height: 12mm; } .wk tr.e td.c { height: 10mm; border-bottom: 0.35mm solid #444; }
+  .wk td.c.n { background: #f2f2f6; } .wk td.c.h { border-left: 0.35mm solid #444; }
+  .wk tr.t td { border: 0; height: 6mm; }
+  .legend { font-size: 9.5pt; line-height: 1.6; margin-top: 2mm; }
+  .legend .sw { display: inline-block; width: 7mm; height: 3.2mm; vertical-align: -0.4mm; border: 0.2mm solid #999; background: #555; }
+  @media print { body { background: #fff; } .ctrl { display: none; } .page { margin: 0; } }
+  @media screen and (max-width: 800px) { .page { zoom: 0.5; } }
+</style>
+</head>
+<body>
+<div class="ctrl">
+  <b>🖨️ 수기 기록지</b> — 이모님·할머니·할아버지 누구나. 하루 한 장. 밤에 사진 찍어 앱 <b>기록 → 📷 사진으로 가져오기</b>로 올리면 정리돼요.<br>
+  <label>시작 날짜 <input type="date" id="d0"></label>
+  <label>장 수 <input type="number" id="n" value="7" min="1" max="31" style="width:56px"></label>
+  <label>하루 시작 <select id="sh"><option value="0">0시(자정)</option><option value="6">6시</option><option value="7">7시</option><option value="8">8시</option></select></label><br>
+  <label><input type="checkbox" id="pre" checked> 날짜 미리 인쇄</label>
+  <label><input type="checkbox" id="bm"> 모유 칸 넣기</label>
+  <label><input type="checkbox" id="wk"> 주간 패턴판(냉장고용) 추가</label>
+  <button id="go">인쇄 / PDF 저장</button>
+  <div style="font-size:12.5px;color:#777;margin-top:4px">쓰는 사람이 할 일은 <b>시각·숫자 적기, 동그라미, 칸 칠하기</b>뿐이에요. 시각은 "오후 3시 반", "15:30" 아무렇게나 써도 앱이 알아봐요. 사진은 위에서 반듯하게, 종이 전체가 나오게.</div>
+</div>
+<div id="pages"></div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const pad = n => String(n).padStart(2, '0');
+  const esc = s => String(s || '').replace(/[&<>"']/g, '');
+  let fam = {};
+  try { fam = (JSON.parse(localStorage.getItem('bg.v1')) || {}).family || {}; } catch {}
+  const baby = esc(fam.baby_name);
+  const birth = /^\d{4}-\d{2}-\d{2}$/.test(fam.birth_date || '') ? fam.birth_date.split('-').map(Number) : null;
+  const dplus = d => { if (!birth || !d) return ''; const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(birth[0], birth[1] - 1, birth[2])) / 864e5); return n >= 0 ? `D+${n}` : ''; };
+  const today = new Date();
+  $('#d0').value = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const psh = localStorage.getItem('bg.psh'); if (psh && $(`#sh option[value="${+psh}"]`)) $('#sh').value = String(+psh);
+  const WD = '일월화수목금토';
+  const night = h => h >= 20 || h < 7;
+  // 수면 띠 시각은 12시간 표기(오전/오후는 띠 줄로 구분) — 어르신도 바로 읽게
+  const hl = h => h === 0 ? '밤12' : h === 12 ? '낮12' : String(h > 12 ? h - 12 : h);
+
+  function band(sh) {
+    const row = from => { const hs = [...Array(12)].map((_, i) => (from + i) % 24);
+      return `<tr><th></th>${hs.map(h => `<th colspan="2">${hl(h)}</th>`).join('')}</tr>
+        <tr><td class="lab">${night(from) || from >= 18 ? '🌙' : '☀️'}</td>${hs.map(h => `<td class="h${night(h) ? ' n' : ''}"></td><td class="${night(h) ? 'n' : ''}"></td>`).join('')}</tr>`; };
+    return `<table class="band"><colgroup><col style="width:10mm">${'<col>'.repeat(24)}</colgroup>${row(sh)}<tr class="gap"><td colspan="25"></td></tr>${row((sh + 12) % 24)}</table>`;
+  }
+
+  function daily(d, o) {
+    const dp = dplus(d);
+    const date = d ? `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})${dp ? ` <small>${dp}</small>` : ''}`
+                   : `<span class="blank">　</span>월 <span class="blank">　</span>일 (<span class="blank" style="min-width:7mm">　</span>)`;
+    const COLS = o.bm ? '<col style="width:30mm"><col style="width:22mm"><col style="width:24mm"><col style="width:56mm"><col>'
+                      : '<col style="width:32mm"><col style="width:26mm"><col style="width:62mm"><col>';
+    const HEAD = `<tr><th>시각<small>편하게 (오후 3:30)</small></th><th>분유<small>ml</small></th>${o.bm ? '<th>모유<small>왼 | 오 (분)</small></th>' : ''}<th>기저귀<small>해당 글자에 ○ · 대변이면 색에도 ○</small></th><th>메모<small>토함, 딸꾹질, 약 …</small></th></tr>`;
+    const EX = `<tr class="ex"><td>오후 3:30<small>↑ 예시</small></td><td>80</td>${o.bm ? '<td></td>' : ''}<td><span class="c">소</span> 대 &nbsp; 정 묽 흰 빨</td><td>트림 잘함</td></tr>`;
+    const ROW = `<tr><td></td><td></td>${o.bm ? '<td class="lr"></td>' : ''}<td class="ch"><b>소</b><b>대</b><i>정묽흰빨</i></td><td></td></tr>`;
+    return `<section class="page">
+      <div class="top"><h1>${baby ? baby + ' ' : ''}돌봄 기록지</h1><div class="dt">${date}</div></div>
+      <h2>😴 잠 <small>— 잔 시간만큼 칸을 칠하거나 줄 긋기 (한 칸 = 30분)</small></h2>
+      ${band(o.sh)}
+      <div class="day"><span>🌡️ 체온 아침 <span class="bl">　</span>도 · 저녁 <span class="bl">　</span>도</span><span>⚖️ 몸무게 <span class="bl">　</span>kg</span><span><span class="k"></span>목욕</span><span><span class="k"></span>약 <span class="bl">　</span></span></div>
+      <h2>🍼 먹고 · 싸고 <small>— 먹이거나 기저귀 갈 때마다 한 줄</small></h2>
+      <table class="log"><colgroup>${COLS}</colgroup><thead>${HEAD}</thead><tbody>${EX}${ROW.repeat(14)}</tbody></table>
+      <div class="bottom">
+        <div class="box"><h3>전할 말</h3>떨어져 가요 <span class="k"></span>분유 <span class="k"></span>기저귀 <span class="k"></span>물티슈<div class="lines"></div></div>
+        <div class="box help"><h3>쓰는 법</h3>
+          • 칸이 모자라면 <b>뒷면에 이어서</b><br>
+          • 대변 색 <b>정</b>상(노랑·갈색·녹색) <b>묽</b>음 <b>흰</b>색 <b>빨</b>강·검정<br>
+          <div class="warn">⚠️ <b>바로 부모에게 전화</b>: 흰·빨 변, 체온 38도 이상, 축 처지고 안 먹음</div>
+        </div>
+      </div>
+      <div class="foot">하루 기준 ${pad(o.sh)}시 → 다음 날 ${pad(o.sh)}시 · 육아 가이드 앱 · 기록 → 📷 사진으로 가져오기</div>
+    </section>`;
+  }
+
+  function weekly(d0, o) {
+    const hrs = [...Array(24)].map((_, i) => (o.sh + i) % 24);
+    const head = `<tr><th></th>${hrs.map(h => `<th colspan="2">${h}</th>`).join('')}</tr>`;
+    const cells = () => hrs.map(h => `<td class="c h${night(h) ? ' n' : ''}"></td><td class="c${night(h) ? ' n' : ''}"></td>`).join('');
+    const days = [...Array(7)].map((_, i) => {
+      const d = d0 ? new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i) : null;
+      const lab = d ? `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})<small>${dplus(d) || '　'}</small>` : '　/　 (　)<small>D+</small>';
+      return `<tr class="s"><td class="d" rowspan="2">${lab}</td>${cells()}</tr><tr class="e">${cells()}</tr><tr class="t"><td colspan="49"></td></tr>`;
+    }).join('');
+    const r = d0 ? `${d0.getMonth() + 1}월 ${d0.getDate()}일부터 7일` : '<span class="blank">　</span>월 <span class="blank">　</span>일부터 7일';
+    return `<section class="page">
+      <div class="top"><h1>${baby ? baby + ' ' : ''}주간 패턴판</h1><div class="dt" style="font-size:12pt">${r}</div></div>
+      <table class="wk"><colgroup><col style="width:17mm">${'<col>'.repeat(48)}</colgroup><thead>${head}</thead><tbody>${days}</tbody></table>
+      <div class="legend"><b>윗줄</b> 잔 시간 칠하기 <span class="sw"></span> &nbsp; <b>아랫줄</b> ● 먹음 · ○ 소변 · ▲ 대변 · ! 토·열 &nbsp; (한 칸 30분, 회색 = 밤)<br>
+        <span style="color:#555">냉장고에 붙여 두고 보는 용도예요. 사진 가져오기는 하루 기록지로 해 주세요.</span></div>
+      <div class="foot">육아 가이드 앱</div>
+    </section>`;
+  }
+
+  function draw() {
+    const n = Math.max(1, Math.min(31, +$('#n').value || 1));
+    const o = { bm: $('#bm').checked, sh: +$('#sh').value };
+    const pre = $('#pre').checked;
+    const [y, m, dd] = $('#d0').value.split('-').map(Number);
+    const at = i => pre && y ? new Date(y, m - 1, dd + i) : null;
+    let html = [...Array(n)].map((_, i) => daily(at(i), o)).join('');
+    if ($('#wk').checked) for (let w = 0; w < Math.ceil(n / 7); w++) html += weekly(at(w * 7), o);
+    $('#pages').innerHTML = html;
+  }
+  ['#d0', '#n', '#pre', '#bm', '#wk', '#sh'].forEach(s => $(s).addEventListener('input', draw));
+  $('#go').onclick = () => window.print();
+  draw();
+})();
+</script>
+</body>
+</html>
