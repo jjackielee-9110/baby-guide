@@ -33,7 +33,8 @@ const EMPTY_ROW = () => ({ time: null, formula_ml: null, pumped_ml: null, breast
    03:10 분유 80 소변          ← 한 줄에 여러 개 가능
    04:10~06:30 수면            ← 잠든~깬
    07:00 모유 좌10 우5
-   08:00 대변 묽음 체온 37.4 메모 많이 토함 */
+   08:00 대변 묽음 체온 37.4 메모 많이 토함
+   기준 7시 / 몸무게 3.42 / 체온 아침 36.8 저녁 37.1 / 목욕 / 약 비타민D / 부족 분유 / 전할 말 배꼽 소독함   ← 시각 없는 하루 단위 줄 */
 const COLOR_WORDS = [[/흰|회색|회백|연노랑/, 'pale'], [/빨|검정|검은|혈변|피/, 'red'], [/묽|물설사|설사/, 'watery'], [/정상|노랑|황색|갈색|녹색|초록/, 'normal']];
 function parseText(text, fallbackYear = new Date().getFullYear()) {
   const days = []; let cur = null;
@@ -43,6 +44,19 @@ function parseText(text, fallbackYear = new Date().getFullYear()) {
     if (!line) continue;
     const dm = line.match(/^(?:날짜\s*[:：]?\s*)?(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?(?:\s*\(?[월화수목금토일]\)?(?:요일)?)?\s*$/);
     if (dm) { cur = { date: `${dm[1] || fallbackYear}-${pad(dm[2])}-${pad(dm[3])}`, rows: [] }; days.push(cur); continue; }
+    // 시각 없는 하루 단위 줄 (기록지 머리·아래 칸)
+    if (!/^(?:오전|오후|새벽|밤|아침\s*\d)?\s*\d{1,2}\s*(?:[:：.]|시)/.test(line)) {
+      const d = ensure(); let hit = false;
+      const sh = line.match(/^(?:하루\s*)?기준\s*(\d{1,2})\s*시?/); if (sh) { d.day_start_hour = +sh[1]; hit = true; }
+      const wt = line.match(/몸무게\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(kg|g|그램)?/i); if (wt) { const v = +wt[1]; d.weight_kg = /^g|그램/.test(wt[2] || '') || v > 100 ? v / 1000 : v; hit = true; }
+      const tmo = line.match(/아침\s*(\d{2}(?:\.\d)?)/), tev = line.match(/저녁\s*(\d{2}(?:\.\d)?)/);
+      if (/체온/.test(line) && (tmo || tev)) { if (tmo) d.temp_morning = +tmo[1]; if (tev) d.temp_evening = +tev[1]; hit = true; }
+      if (/^목욕\s*(?:함|O|ㅇ|✓)?\s*$/.test(line)) { d.bath = true; hit = true; }
+      const md = line.match(/^약\s*[:：]?\s*(.+)$/); if (md) { d.med = md[1].trim(); hit = true; }
+      const lo = line.match(/^(?:부족|떨어져\s*가요?)\s*[:：]?\s*(.+)$/); if (lo) { d.supplies_low = ['분유', '기저귀', '물티슈'].filter(x => lo[1].includes(x)); hit = true; }
+      const ho = line.match(/^(?:전할\s*말|인수인계|전달)\s*[:：]?\s*(.+)$/); if (ho) { d.handoff_note = (d.handoff_note ? d.handoff_note + ' / ' : '') + ho[1].trim(); hit = true; }
+      if (hit) continue;
+    }
     const tm = line.match(/^((?:오전|오후|새벽|밤|아침)?\s*\d{1,2}\s*(?:[:：.]\s*\d{1,2}|시(?:\s*\d{1,2}\s*분?)?))\s*(?:[~\-–]\s*((?:오전|오후|새벽|밤|아침)?\s*\d{1,2}\s*(?:[:：.]\s*\d{1,2}|시(?:\s*\d{1,2}\s*분?)?)))?\s*(.*)$/);
     const r = EMPTY_ROW();
     let rest = line;
