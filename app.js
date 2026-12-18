@@ -436,6 +436,7 @@ function importDigest(p, picked) {
   const nightMs = sl.reduce((s2, [a, b]) => { let m = 0; for (let t = a; t < b; t += 300000) { const hh = new Date(t).getHours(); if (hh >= 20 || hh < 7) m += Math.min(300000, b - t); } return s2 + m; }, 0);
   const line = [gaps.length ? `수유 간격 평균 <b>${shortDur(gaps.reduce((a, b) => a + b, 0) / gaps.length)}</b>` : '', nightMs ? `밤잠(20~07시) <b>${shortDur(nightMs)}</b>` : '', ft.length ? `마지막 수유 <b>${fmtHM(new Date(ft[ft.length - 1]))}</b>` : ''].filter(Boolean).join(' · ');
   const unsure = p.items.filter(i => i.warn && !/대략/.test(i.warn)).length;
+  const wt = its.find(i => i.type === 'growth' && i.data.kg);
   const tile = (ic, big, lab) => `<div class="dg-t"><span class="ic">${ic}</span><b>${big}</b><small>${lab}</small></div>`;
   return `${flags.length ? `<div class="dg-flag">🚨 확인해 주세요: ${flags.map(h).join(' · ')}</div>` : ''}
     <div class="dg-tiles">
@@ -447,6 +448,9 @@ function importDigest(p, picked) {
     <svg class="dg-svg" viewBox="0 0 ${W} 70" role="img" aria-label="하루 흐름">${night}${ticks}${bars}${fd}${dp}</svg>
     ${line ? `<p class="dg-line">${line}</p>` : ''}
     <div class="legend sm"><span><i style="background:var(--c2)"></i>잠</span><span><i style="background:var(--c1)"></i>분유(숫자 ml)</span><span><i class="dot" style="background:#e8c547"></i>소변</span><span><i class="dot" style="background:#8a5a2b"></i>대변</span></div>
+    ${wt ? `<p class="dg-line">⚖️ 몸무게 <b>${wt.data.kg} kg</b>${(() => { const t0 = Date.parse(wt.t), prev = Store.events().filter(e => !e.deleted && e.type === 'growth' && e.data?.kg && Date.parse(e.t) < t0 - 3600000).sort((a, b) => Date.parse(b.t) - Date.parse(a.t))[0];
+      if (!prev) return ''; const g = Math.round((wt.data.kg - prev.data.kg) * 1000), days = Math.max(1, Math.round((t0 - Date.parse(prev.t)) / DAY));
+      return ` <span class="muted sm">· ${fmtMD(new Date(prev.t))} ${prev.data.kg}kg보다 ${g >= 0 ? '+' : ''}${g}g (${days}일, 하루 ${g >= 0 ? '+' : ''}${Math.round(g / days)}g)</span>`; })()}</p>` : ''}
     ${p.supplies.length || p.handoff || unsure ? `<div class="dg-notes">
       ${p.supplies.length ? `<div>🛒 떨어져 가요: ${p.supplies.map(s => `<span class="pill amber">${h(s)}</span>`).join(' ')}</div>` : ''}
       ${p.handoff ? `<div>💬 ${h(p.handoff)}</div>` : ''}

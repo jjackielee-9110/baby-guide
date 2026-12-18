@@ -31,7 +31,7 @@
   .band th { font-size: 11pt; font-weight: 800; text-align: left; padding: 0 0 0.3mm 0.4mm; white-space: nowrap; }
   .band td.lab { border: 0; font-size: 11pt; text-align: center; background: none; }
   .band tr.gap td { height: 1.8mm; border: 0; background: none; }
-  .day { font-size: 12pt; margin-top: 2mm; display: flex; gap: 6mm; flex-wrap: wrap; }
+  .day { font-size: 12pt; margin-top: 2mm; display: flex; gap: 4.5mm; flex-wrap: wrap; }
   .day .bl { display: inline-block; border-bottom: 0.3mm solid #555; min-width: 15mm; }
   table.log { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .log th, .log td { border: 0.3mm solid #444; text-align: center; }
@@ -118,7 +118,7 @@
       <div class="who"><b>쓴 사람 ○표</b> 이모님 · 엄마 · 아빠 · 할머니 · 할아버지 · <span class="opt">(　　　)</span></div>
       <h2>😴 잠 <small>— 잔 시간만큼 칸을 칠하거나 줄 긋기 (한 칸 = 30분)</small></h2>
       ${band(o.sh)}
-      <div class="day"><span>🌡️ 체온 아침 <span class="bl">　</span>도 · 저녁 <span class="bl">　</span>도</span><span><span class="k"></span>목욕</span><span><span class="k"></span>약 <span class="bl">　</span></span></div>
+      <div class="day"><span>🌡️ 체온 아침 <span class="bl">　</span>도 · 저녁 <span class="bl">　</span>도</span><span>⚖️ 몸무게 <span class="bl">　</span>kg <small class="opt">(잰 날만)</small></span><span><span class="k"></span>목욕</span><span><span class="k"></span>약 <span class="bl">　</span></span></div>
       <h2>🍼 먹고 · 싸고 <small>— 먹이거나 기저귀 갈 때마다 한 줄</small></h2>
       <table class="log"><colgroup>${COLS}</colgroup><thead>${HEAD}</thead><tbody>${EX}${ROW.repeat(13)}</tbody></table>
       <div class="bottom">

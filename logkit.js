@@ -142,6 +142,7 @@ function pageExtrasToEvents(page, dateStr, opts = {}) {
   const approx = '시각은 대략(기록지에 시각 칸 없음)';
   if (page.temp_morning) out.push({ type: 'temp', t: fixed((sh + 1) % 24).toISOString(), data: { c: page.temp_morning, src: 'sheet' }, warn: approx });
   if (page.temp_evening) out.push({ type: 'temp', t: fixed((sh + 13) % 24).toISOString(), data: { c: page.temp_evening, src: 'sheet' }, warn: approx });
+  if (page.weight_kg > 0) { const kg = page.weight_kg > 100 ? page.weight_kg / 1000 : page.weight_kg; out.push({ type: 'growth', t: fixed((sh + 3) % 24).toISOString(), data: { kg: Math.round(kg * 1000) / 1000, src: 'sheet' }, warn: kg < 1.5 || kg > 8 ? '몸무게가 신생아 범위를 벗어나요 — 사진 확인' : approx }); }
   if (page.bath) out.push({ type: 'bath', t: fixed((sh + 12) % 24).toISOString(), data: { src: 'sheet' }, warn: approx });
   if (page.med) out.push({ type: 'med', t: fixed((sh + 2) % 24).toISOString(), data: { med: page.med, src: 'sheet' }, warn: approx });
   if (opts.existing) markDuplicates(out, opts.existing);
@@ -244,10 +245,10 @@ const SHEET_SCHEMA = {
       day_start_hour: { ...nul('integer'), description: "맨 아래 '하루 기준 N시' 의 N" },
       sleep_bands: { type: 'array', description: '잠 띠에서 칠하거나 줄 그은 구간, 위 줄부터 순서대로', items: { type: 'object', additionalProperties: false,
         properties: { start: { type: 'string', description: '24시간 HH:MM' }, end: { type: 'string', description: '24시간 HH:MM' } }, required: ['start', 'end'] } },
-      temp_morning: nul('number'), temp_evening: nul('number'), bath: { type: 'boolean' }, med: nul('string'),
+      temp_morning: nul('number'), temp_evening: nul('number'), weight_kg: { ...nul('number'), description: 'kg. 그램(3420)으로 적었으면 3.42로' }, bath: { type: 'boolean' }, med: nul('string'),
       supplies_low: { type: 'array', items: { type: 'string', enum: ['분유', '기저귀', '물티슈'] } },
       rows: { type: 'array', items: ROW_SCHEMA },
-    }, required: ['date', 'writer', 'handoff_note', 'day_start_hour', 'sleep_bands', 'temp_morning', 'temp_evening', 'bath', 'med', 'supplies_low', 'rows'] } },
+    }, required: ['date', 'writer', 'handoff_note', 'day_start_hour', 'sleep_bands', 'temp_morning', 'temp_evening', 'weight_kg', 'bath', 'med', 'supplies_low', 'rows'] } },
   },
   required: ['pages'],
 };
@@ -255,7 +256,7 @@ const SHEET_PROMPT = `사진은 신생아 돌봄 수기 기록지입니다. 이�
 지금 양식(위에서 아래로):
 1) 머리: 날짜(date), '쓴 사람 ○표'에서 동그라미 친 사람(writer; 괄호 안에 직접 쓴 이름이면 그 이름).
 2) 😴 잠 띠: 30분 칸 24개짜리 줄 2개. 칸 위 숫자는 12시간 표기 시각이고 ☀️ 줄이 하루 시작 시각부터 12시간, 🌙 줄이 그다음 12시간입니다(맨 아래 '하루 기준 N시' 확인). 칠하거나 줄 그은 연속 구간마다 sleep_bands에 {start, end}를 24시간 HH:MM으로. 칸 하나 = 30분, 칸 왼쪽 굵은 선이 정시입니다. 반 칸만 칠했으면 15분 단위로 어림하세요. 띠 줄 끝에서 다음 줄 처음으로 이어 칠했으면 한 구간입니다.
-3) 체온 아침/저녁(temp_morning/temp_evening, 숫자만), 목욕 □(bath), 약 □ 옆 글씨(med).
+3) 체온 아침/저녁(temp_morning/temp_evening, 숫자만), 몸무게(weight_kg; '3420'처럼 그램이면 3.42, '3.4kg'이면 3.4, 비어 있으면 null), 목욕 □(bath), 약 □ 옆 글씨(med).
 4) 🍼 먹고·싸고 표: 줄마다 rows 하나. 칸: 시각 | 분유 ml | (있으면) 모유 왼/오 분 | 기저귀 | 메모.
    - 맨 위 연한 회색 '예시' 줄은 인쇄된 예시라 무시하세요.
    - 시각은 "오후 3:30", "3시반", "15:30", "3:30" 등 제각각입니다. 24시간 HH:MM로 바꾸세요. 오전/오후가 없으면 앞뒤 줄 흐름(신생아는 2~3시간마다 먹음)과 잠 띠로 판단하고, 애매하면 unsure에 적으세요. 자정 넘은 줄도 적힌 시각 그대로(날짜 계산은 앱이 합니다).
