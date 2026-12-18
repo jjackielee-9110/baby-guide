@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아기 돌봄 기록지 (인쇄용)</title>
+<style>
+  @page { size: A4 portrait; margin: 9mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; color: #111; background: #eee; }
+  .ctrl { max-width: 760px; margin: 12px auto; background: #fff; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.6; }
+  .ctrl label { margin-right: 10px; white-space: nowrap; }
+  .ctrl input { font-size: 14px; padding: 4px 6px; }
+  .ctrl button { font-size: 15px; font-weight: 700; padding: 8px 16px; border: 0; border-radius: 10px; background: #e07a5f; color: #fff; }
+  .page { width: 192mm; height: 276mm; overflow: hidden; margin: 0 auto 12px; background: #fff; padding: 0; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .top { display: flex; align-items: flex-end; gap: 6mm; border-bottom: 0.6mm solid #111; padding-bottom: 2mm; }
+  .top h1 { font-size: 17pt; margin: 0; letter-spacing: -0.5px; flex: none; }
+  .top .f { font-size: 12pt; flex: 1; display: flex; gap: 5mm; justify-content: flex-end; }
+  .top .f span { white-space: nowrap; }
+  .blank { display: inline-block; border-bottom: 0.3mm solid #555; min-width: 14mm; text-align: center; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; margin-top: 2.5mm; table-layout: fixed; }
+  th, td { border: 0.3mm solid #444; text-align: center; font-size: 9.5pt; }
+  th { background: #f1ece6; padding: 1.2mm 0.5mm; line-height: 1.2; font-weight: 800; }
+  th small { display: block; font-weight: 400; font-size: 7.5pt; color: #444; }
+  td { height: 8.6mm; }
+  td.til { color: #999; font-size: 10pt; }
+  td.lr { position: relative; } td.lr::after { content: ""; position: absolute; left: 50%; top: 15%; bottom: 15%; border-left: 0.2mm dashed #999; }
+  tr:nth-child(4n) td { border-bottom-width: 0.5mm; }
+  .bottom { display: grid; grid-template-columns: 1fr 66mm; gap: 3mm; margin-top: 3mm; flex: 1; }
+  .box { border: 0.3mm solid #444; border-radius: 1.5mm; padding: 2mm 3mm; font-size: 9pt; }
+  .box h3 { margin: 0 0 1mm; font-size: 10pt; }
+  .lines { height: 31mm; background: repeating-linear-gradient(#fff 0 7.6mm, #bbb 7.6mm 7.9mm); }
+  .help { font-size: 8.3pt; line-height: 1.45; color: #222; }
+  .help b { font-weight: 800; }
+  .ex { margin-top: 1.5mm; font: 8.3pt ui-monospace, monospace; color: #555; border-top: 0.2mm dashed #999; padding-top: 1mm; }
+  .foot { font-size: 7.5pt; color: #777; text-align: right; margin-top: 1.5mm; }
+  @media print { body { background: #fff; } .ctrl { display: none; } .page { margin: 0; } }
+  @media screen and (max-width: 800px) { .page { transform-origin: top left; zoom: 0.5; } }
+</style>
+</head>
+<body>
+<div class="ctrl">
+  <b>🖨️ 이모님용 수기 기록지</b> — 하루 한 장. 다 쓴 장을 밤에 사진 찍어 앱 <b>기록 → 📷 사진으로 가져오기</b>로 올리면 자동으로 정리돼요.<br>
+  <label>시작 날짜 <input type="date" id="d0"></label>
+  <label>장 수 <input type="number" id="n" value="7" min="1" max="31" style="width:56px"></label>
+  <label><input type="checkbox" id="pre" checked> 날짜 미리 인쇄</label>
+  <button id="go">인쇄 / PDF 저장</button>
+  <div style="font-size:12.5px;color:#777;margin-top:4px">사진 인식이 잘 되려면: 펜은 검정·파랑 볼펜, 시각은 24시간(예 15:30), 표 전체가 나오게 위에서 반듯하게 찍기.</div>
+</div>
+<div id="pages"></div>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const pad = n => String(n).padStart(2, '0');
+  let baby = '';
+  try { baby = ((JSON.parse(localStorage.getItem('bg.v1')) || {}).family?.baby_name || '').replace(/[&<>"']/g, ''); } catch {}
+  const today = new Date();
+  $('#d0').value = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const COLS = `<colgroup><col style="width:14mm"><col style="width:15mm"><col style="width:20mm"><col style="width:10mm"><col style="width:20mm"><col style="width:30mm"><col></colgroup>`;
+  const HEAD = `<tr><th>시각<small>24시 기준</small></th><th>분유<small>ml</small></th><th>모유<small>왼 | 오 (분)</small></th><th>소변<small>✓</small></th><th>대변<small>✓ + 색</small></th><th>잠<small>잠든 ~ 깬 시각</small></th><th>체온 · 목욕 · 약 · 토 · 메모</th></tr>`;
+  const ROW = `<tr><td></td><td></td><td class="lr"></td><td></td><td></td><td class="til">~</td><td></td></tr>`;
+  function page(d) {
+    const wd = d ? '일월화수목금토'[d.getDay()] : '';
+    const date = d ? `<span class="blank">${d.getFullYear()}</span>년 <span class="blank">${d.getMonth() + 1}</span>월 <span class="blank">${d.getDate()}</span>일 (<span class="blank" style="min-width:7mm">${wd}</span>)`
+                   : `<span class="blank">　　</span>년 <span class="blank">　</span>월 <span class="blank">　</span>일 (<span class="blank" style="min-width:7mm">　</span>)`;
+    return `<section class="page">
+      <div class="top"><h1>${baby ? baby + ' ' : ''}돌봄 기록지</h1><div class="f"><span>${date}</span><span>작성 <span class="blank" style="min-width:22mm">　</span></span></div></div>
+      <table>${COLS}<thead>${HEAD}</thead><tbody>${ROW.repeat(22)}</tbody></table>
+      <div class="bottom">
+        <div class="box"><h3>특이사항 · 인수인계</h3><div class="lines"></div></div>
+        <div class="box help"><h3>쓰는 법</h3>
+          • 먹일 때·기저귀 갈 때·잠들 때마다 <b>한 줄</b>. 한 줄에 여러 칸 함께 써도 돼요.<br>
+          • 시각은 <b>24시</b>(오후 3시 반 = 15:30). 자정 넘으면 이 장에 그대로 이어서.<br>
+          • 대변 색: <b>정</b> 정상(노랑·갈색·녹색) · <b>묽</b> 묽음 · <b>흰</b> 흰/회색 · <b>빨</b> 빨강/검정<br>
+          • ⚠️ 흰·빨 변, 체온 38.0 이상은 바로 부모에게 연락.
+          <div class="ex">작성 예시(기록 아님)<br>02:10 | 80 |   |  ✓ |      | ~       | <br>03:00 |    |   |    | ✓정 | 03:00~05:20 | 딸꾹질</div>
+        </div>
+      </div>
+      <div class="foot">육아 가이드 앱 · 기록 → 📷 사진으로 가져오기</div>
+    </section>`;
+  }
+  function draw() {
+    const n = Math.max(1, Math.min(31, +$('#n').value || 1));
+    const pre = $('#pre').checked;
+    const [y, m, dd] = $('#d0').value.split('-').map(Number);
+    $('#pages').innerHTML = [...Array(n)].map((_, i) => page(pre && y ? new Date(y, m - 1, dd + i) : null)).join('');
+  }
+  ['#d0', '#n', '#pre'].forEach(s => $(s).addEventListener('input', draw));
+  $('#go').onclick = () => window.print();
+  draw();
+})();
+</script>
+</body>
+</html>
