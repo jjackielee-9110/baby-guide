@@ -515,7 +515,7 @@ function openTextImport() {
   $('#imp-go').onclick = () => {
     const days = LogKit.parseText($('#imp-ta').value, +($('#imp-d').value || logDay).slice(0, 4));
     if (!days.length) return toast('읽을 수 있는 줄이 없어요');
-    const pages = days.map(d => ({ date: d.date || $('#imp-d').value, writer: null, handoff_note: null, rows: d.rows }));
+    const pages = days.map(d => ({ ...d, date: d.date || $('#imp-d').value, writer: null, handoff_note: d.handoff_note || null, rows: d.rows }));
     openImportPreview(pagesToPreview(pages), '붙여넣은 기록');
   };
   dlg.showModal();
