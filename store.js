@@ -13,11 +13,19 @@ const Store = (() => {
   function emit() { save(); subs.forEach(f => f()); }
 
   async function rpc(fn, args) {
-    const r = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey, ...(cfg.supabaseAnonKey.startsWith('eyJ') ? { Authorization: `Bearer ${cfg.supabaseAnonKey}` } : {}) }, // 신형 publishable key는 JWT가 아니므로 Bearer 생략
-      body: JSON.stringify(args),
-    });
+    let r;
+    try {
+      r = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: cfg.supabaseAnonKey, ...(cfg.supabaseAnonKey.startsWith('eyJ') ? { Authorization: `Bearer ${cfg.supabaseAnonKey}` } : {}) }, // 신형 publishable key는 JWT가 아니므로 Bearer 생략
+        body: JSON.stringify(args),
+      });
+    } catch (e) {
+      // Safari 'Load failed' / Chrome 'Failed to fetch': 응답 자체를 못 받음(오프라인, Supabase 프로젝트 일시정지, 주소 오류)
+      throw new Error(navigator.onLine === false
+        ? '인터넷 연결이 없어요. 연결 후 다시 시도하세요.'
+        : '공유 서버에 연결하지 못했어요. 인터넷을 확인하고, 계속되면 Supabase 프로젝트가 일시정지(Paused) 상태인지 확인하세요.');
+    }
     if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`);
     const txt = await r.text();
     return txt ? JSON.parse(txt) : null;
