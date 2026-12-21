@@ -807,6 +807,7 @@ function viewSettings() {
       <p class="sm muted">동기화: ${st.lastError ? '⚠️ ' + h(st.lastError) : st.lastSyncOk ? fmtHM(st.lastSyncOk) + ' 완료' : '대기'} ${st.pending ? `· 전송 대기 ${st.pending}건` : ''}</p>`
       : `<p class="muted">아직 공유 DB가 연결되지 않아 <b>이 기기에만</b> 저장됩니다. 연결되면 지금 기록은 내보내기로 옮길 수 있어요.</p>`}
     <input type="hidden" id="s-link" value="${h(link)}"></section>
+  ${st.remote ? QuickLog.card({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, h }) : ''}
   <section class="card"><h2>폰 홈 화면에 앱으로 설치</h2>
     <p><b>iPhone:</b> Safari로 열기 → 공유 버튼 → <b>홈 화면에 추가</b></p>
     <p><b>Android:</b> Chrome 메뉴(⋮) → <b>앱 설치</b> 또는 홈 화면에 추가</p></section>
@@ -980,6 +981,7 @@ function afterRender() {
   // 설정
   $('#s-save')?.addEventListener('click', async () => { try { await Store.saveFamily({ baby_name: $('#s-name').value.trim(), due_date: $('#s-due').value || null, birth_date: $('#s-birth').value || null }); toast('저장했어요'); } catch (e) { toast('저장 실패: ' + e.message); } });
   $('#s-me-save')?.addEventListener('click', () => { Store.setMe($('#s-me').value.trim()); toast('변경했어요'); });
+  if (tab === 'settings') QuickLog.bind({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, rerender: render, toast });
   $('#s-share')?.addEventListener('click', async () => {
     const link = $('#s-link').value, text = `우리 아기 육아 앱에 초대해요. 링크를 열고 이름만 입력하면 돼요.\n가족 코드: ${S().code}`;
     if (navigator.share) { try { await navigator.share({ title: '육아 가이드 초대', text, url: link }); } catch {} }
