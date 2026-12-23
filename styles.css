@@ -195,3 +195,15 @@ details.dg-list > summary { cursor: pointer; font-weight: 700; font-size: 14.5px
 .imp-row .ic { width: 22px; text-align: center; flex: none; }
 details.dg-list > summary { outline: none; } details.dg-list > summary:focus-visible { outline: 2px solid var(--accent); border-radius: 8px; }
 .dg-line { margin: 4px 0 0; font-size: 14px; text-align: center; } .dg-line b { font-variant-numeric: tabular-nums; }
+/* 잠금화면 빠른 기록 */
+.ql-flow { width: 100%; height: auto; margin: 6px 0 10px; }
+.ql h3 { margin: 14px 0 6px; }
+.ql-row { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ql-k { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ql-v { font-size: 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; word-break: break-all; user-select: all; -webkit-user-select: all; }
+.ql-steps { padding-left: 20px; font-size: 13.5px; line-height: 1.6; } .ql-steps li { margin-bottom: 6px; }
+.ql-steps code, .ql .more code { font-size: 12px; background: var(--bg); padding: 0 4px; border-radius: 4px; }
+.ql-out { white-space: pre-wrap; font-size: 12.5px; background: var(--bg); border-radius: 8px; padding: 8px; }
+details.ql summary { list-style: none; cursor: pointer; } details.ql summary::-webkit-details-marker { display: none; }
+details.ql summary h2::after { content: '  펼치기 ▾'; font-size: 12px; color: var(--muted); font-weight: 400; }
+details.ql[open] summary h2::after { content: ''; }
