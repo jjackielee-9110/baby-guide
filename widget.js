@@ -1,9 +1,17 @@
 /* iPhone 위젯(Scriptable 앱) 설정 도우미: 코드 원본은 widget-ios.js, 복사할 때 서버 주소·가족 코드를 채운다 */
 const WidgetCard = (() => {
   const APP = 'https://apps.apple.com/app/scriptable/id1405459188';
-  const st = { open: false, where: 'lock', src: '', err: '', show: false };
+  const st = { open: false, where: 'lock', src: '', err: '', show: false, tap: localStorage.getItem('bg.wgtap') || 'app' };
+  const TAPS = { app: '육아 앱', safari: 'Safari', list: '기록 목록' };
+  const TAP_NOTE = {
+    app: '홈 화면에 설치한 육아 앱이 열려요. 그 폰의 홈 화면에 육아 앱이 있어야 해요. Apple이 공식 문서로 안내하지 않는 방법이라 iOS 버전에 따라 “주소가 유효하지 않다”고 나올 수 있어요. 그러면 Safari를 고르고 코드를 다시 복사하세요.',
+    safari: '육아 앱이 Safari에서 열려요. 처음 한 번은 이름을 넣고 참여해야 할 수 있어요.',
+    list: 'Scriptable에서 최신 기록 목록이 크게 열려요.',
+  };
+  // webapp:// 는 iOS가 홈 화면에 설치된 웹앱을 여는 비공식 주소
+  const tapUrl = code => { const at = location.host + location.pathname; return st.tap === 'app' ? `webapp://${at}` : st.tap === 'safari' ? `https://${at}?f=${encodeURIComponent(code)}` : ''; };
   const SLOT = /\/\*SET\*\/[\s\S]*?\/\*END\*\//;
-  const fill = (code, cfg) => st.src.replace(SLOT, () => JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, code }));
+  const fill = (code, cfg) => st.src.replace(SLOT, () => JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, code, tap: tapUrl(code) }));
 
   const lockPrev = () => `<svg viewBox="0 0 340 170" class="wg-prev" role="img" aria-label="잠금화면 위젯 예시: 14:10 120ml, 오늘 6회 720ml, 15:20부터 자는 중">
     <defs><linearGradient id="wg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b6c8f"/><stop offset="1" stop-color="#a77f7a"/></linearGradient></defs>
@@ -39,6 +47,9 @@ const WidgetCard = (() => {
       <div class="seg mode">${[['lock', '🔒 잠금화면'], ['home', '🏠 홈 화면']].map(([k, l]) => `<label><input type="radio" name="wgw" value="${k}" ${st.where === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       ${lock ? lockPrev() : homePrev()}
       <p class="sm muted">예시 화면이에요. 가족이 남긴 기록이 모두 나오고, 위젯은 읽기만 해요.</p>
+      <h3 class="sm">위젯을 누르면 열 곳</h3>
+      <div class="seg mode">${Object.entries(TAPS).map(([k, l]) => `<label><input type="radio" name="wgtap" value="${k}" ${st.tap === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <p class="sm muted">${TAP_NOTE[st.tap]} <b>바꾸면 아래에서 코드를 다시 복사</b>해 Scriptable의 글을 전부 지우고 붙여넣으세요.</p>
       <h3 class="sm">① 코드 넣기 <span class="muted">(폰마다 한 번)</span></h3>
       <ol class="ql-steps">
         <li>App Store에서 <a href="${APP}" target="_blank" rel="noopener"><b>Scriptable</b></a> 설치 <span class="muted sm">(무료, iOS 17 이상)</span></li>
@@ -75,6 +86,7 @@ const WidgetCard = (() => {
     if (st.open) loadSrc().catch(() => {});
     c.addEventListener('toggle', e => { if (e.target !== c) return; st.open = c.open; if (c.open) loadSrc().catch(() => {}); });
     c.querySelectorAll('input[name=wgw]').forEach(x => x.onchange = () => { st.where = x.value; rerender(); });
+    c.querySelectorAll('input[name=wgtap]').forEach(x => x.onchange = () => { st.tap = x.value; localStorage.setItem('bg.wgtap', x.value); rerender(); });
     const ta = document.getElementById('wg-text'); if (ta) { ta.value = fill(code, cfg); ta.onfocus = () => ta.select(); }
     document.getElementById('wg-copy').onclick = async () => {
       try { await loadSrc(); } catch (e) { st.err = e.message; return rerender(); }
