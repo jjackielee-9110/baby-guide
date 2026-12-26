@@ -1,10 +1,15 @@
-/* iPhone 위젯(Scriptable 앱) 설정 도우미: 코드 원본은 widget-ios.js, 복사할 때 서버 주소·가족 코드를 채운다 */
+/* 위젯 설정 도우미
+   iPhone: Scriptable 앱 — 코드 원본은 widget-ios.js, 복사할 때 서버 주소·가족 코드를 채운다
+   Android: HTTP Shortcuts 앱 — 설정 파일 widget-android.json(tools/build-android-widget.js로 생성)을 링크로 가져온다 */
 const WidgetCard = (() => {
   const APP = 'https://apps.apple.com/app/scriptable/id1405459188';
-  const st = { open: false, where: 'lock', src: '', err: '', show: false, tap: localStorage.getItem('bg.wgtap') || 'app' };
-  const TAPS = { app: '육아 앱', safari: 'Safari', list: '기록 목록' };
+  const st = { open: false, where: 'lock', src: '', err: '', show: false, tap: localStorage.getItem('bg.wgtap') || 'safari',
+    os: localStorage.getItem('bg.wgos') || (/Android/i.test(navigator.userAgent) ? 'android' : 'ios') };
+  const PLAY = 'https://play.google.com/store/apps/details?id=ch.rmy.android.http_shortcuts';
+  const AND_LINK = 'b0a1c7d2-5e1f-4c7a-9d10-000000000004'; // widget-android.json의 "가족 코드 연결" id
+  const TAPS = { safari: 'Safari', app: '육아 앱', list: '기록 목록' };
   const TAP_NOTE = {
-    app: '홈 화면에 설치한 육아 앱이 열려요. 그 폰의 홈 화면에 육아 앱이 있어야 해요. Apple이 공식 문서로 안내하지 않는 방법이라 iOS 버전에 따라 “주소가 유효하지 않다”고 나올 수 있어요. 그러면 Safari를 고르고 코드를 다시 복사하세요.',
+    app: '홈 화면에 설치한 육아 앱을 여는 비공식 방법이에요. 실제 iPhone에서 육아 앱 대신 Scriptable 코드 화면만 뜬 적이 있어요. 그러면 Safari를 고르고 코드를 다시 복사하세요.',
     safari: '육아 앱이 Safari에서 열려요. 처음 한 번은 이름을 넣고 참여해야 할 수 있어요.',
     list: 'Scriptable에서 최신 기록 목록이 크게 열려요.',
   };
@@ -40,10 +45,37 @@ const WidgetCard = (() => {
       <li><b>Scriptable</b> 검색 → <b>중간 크기</b>(최근 4건) 또는 <b>큰 크기</b>(최근 8건) → <b>위젯 추가</b></li>
       <li>위젯을 길게 누르기 → <b>위젯 편집</b> → <b>Script</b> 칸에서 <b>육아 위젯</b> 선택</li>`;
 
+  const andPrev = () => `<svg viewBox="0 0 340 150" class="wg-prev" role="img" aria-label="안드로이드 홈 화면 위젯 예시: 마지막 수유, 오늘 합계, 기저귀, 수면, 기준 시각">
+    <rect width="340" height="150" fill="#cfd8e6"/><rect x="40" y="12" width="260" height="126" rx="18" fill="#fff"/>
+    <g fill="#2f2a26" font-size="14">${['🍼 14:10 · 120ml', '오늘 6회 720ml · 💧5 💩2', '🧷 13:30 소변', '😴 15:20부터 자는 중', '12/26 15:35 기준'].map((t, i) => `<text x="58" y="${38 + i * 22}">${t}</text>`).join('')}</g></svg>`;
+  function androidCard(code, h) {
+    const file = new URL('widget-android.json', location.href.split(/[?#]/)[0]).href;
+    return `${andPrev()}
+      <p class="sm muted">예시 화면이에요. 가족이 남긴 기록이 모두 나오고, 위젯은 읽기만 해요. <b>아래 버튼은 안드로이드 폰에서</b> 눌러야 해요.</p>
+      <ol class="ql-steps">
+        <li>Play 스토어에서 <a href="${PLAY}" target="_blank" rel="noopener"><b>HTTP Shortcuts</b></a> 설치 후 한 번 열기 <span class="muted sm">(무료)</span></li>
+        <li><a class="btn sm" id="wg-and-import" href="${h('http-shortcuts://import?url=' + encodeURIComponent(file))}">위젯 설정 가져오기</a></li>
+        <li>여기로 돌아와 <a class="btn sm" id="wg-and-link" href="${h(`http-shortcuts://${AND_LINK}?bg_code=${encodeURIComponent(code)}`)}">가족 코드 연결</a> <span class="muted sm">“연결했어요”가 뜨면 성공</span></li>
+        <li>홈 화면 빈 곳을 <b>길게 누르기</b> → <b>위젯</b> → <b>HTTP Shortcuts</b> → <b>Variable Widget</b>을 끌어다 놓기</li>
+        <li>설정 화면에서 <b>Global Variable</b>은 <b>baby_now</b>, 글자 크기는 <b>14~16</b>, <b>When clicked, run shortcut</b>은 <b>육아 앱 열기</b> → 오른쪽 위 <b>✓</b></li>
+        <li>HTTP Shortcuts 앱 메뉴의 <b>문제 해결</b>에서 <b>배터리 사용량 최적화 제외</b>와 <b>다른 앱 위에 표시 허용</b>을 켜기 <span class="muted sm">(자동 갱신이 멈추지 않게)</span></li>
+      </ol>
+      <details class="more"><summary>기록이 바로 안 바뀌어요 ▾</summary><p class="sm">약 <b>15분</b>마다 새로 받아요. 절전 상태에서는 더 늦을 수 있어서 맨 아래에 <b>“15:35 기준”</b>을 적어 뒀어요. 위젯을 누르면 육아 앱이 열리고 위젯도 새로고침돼요.</p></details>
+      <details class="more"><summary>안 될 때 ▾</summary><ul class="sm">
+        <li><b>버튼을 눌러도 반응이 없음</b>: HTTP Shortcuts를 먼저 설치하고, 이 화면을 Chrome에서 여세요.</li>
+        <li><b>“바로가기를 찾을 수 없음”</b>: 2번 가져오기가 안 된 거예요. 2번부터 다시 하세요.</li>
+        <li><b>“가족 코드를 다시 연결해 주세요”</b>: 3번 버튼을 다시 누르세요.</li>
+        <li>메뉴 이름은 폰과 앱 버전에 따라 조금 다를 수 있어요.</li></ul></details>
+      <p class="sm muted">가족 코드가 그 폰의 HTTP Shortcuts 앱에 저장되니 가족 폰에만 설치하세요. 잠금화면 위젯은 폰 기종에 따라 지원되지 않을 수 있어요.</p>
+    </details>`;
+  }
+
   function card({ code, cfg, h }) {
     if (!cfg.supabaseUrl || !code || code === 'LOCAL') return '';
     const lock = st.where === 'lock';
-    return `<details class="card ql" id="wg-card" ${st.open ? 'open' : ''}><summary><h2>📱 위젯으로 보기 <small>iPhone · 앱 안 열고 확인</small></h2></summary>
+    return `<details class="card ql" id="wg-card" ${st.open ? 'open' : ''}><summary><h2>📱 위젯으로 보기 <small>앱 안 열고 확인</small></h2></summary>
+      <div class="seg mode">${[['ios', 'iPhone'], ['android', 'Android']].map(([k, l]) => `<label><input type="radio" name="wgos" value="${k}" ${st.os === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      ${st.os === 'android' ? androidCard(code, h) : `
       <div class="seg mode">${[['lock', '🔒 잠금화면'], ['home', '🏠 홈 화면']].map(([k, l]) => `<label><input type="radio" name="wgw" value="${k}" ${st.where === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       ${lock ? lockPrev() : homePrev()}
       <p class="sm muted">예시 화면이에요. 가족이 남긴 기록이 모두 나오고, 위젯은 읽기만 해요.</p>
@@ -69,7 +101,7 @@ const WidgetCard = (() => {
         <li><b>위젯에 영어 안내만 보임</b>: ②의 마지막 단계(Script 고르기)가 빠진 거예요.</li>
         <li>메뉴 이름은 iOS와 앱 버전에 따라 조금 다를 수 있어요.</li></ul></details>
       <p class="sm muted">코드에 가족 코드가 들어 있으니 가족 폰에만 넣으세요. 잠금화면 위젯은 폰을 열지 않아도 남에게 보여요.</p>
-    </details>`;
+    </details>`}`;
   }
 
   async function loadSrc() {
@@ -85,6 +117,8 @@ const WidgetCard = (() => {
     // iPhone은 누른 직후에만 복사를 허용하므로 카드를 펼칠 때 코드를 미리 받아 둔다
     if (st.open) loadSrc().catch(() => {});
     c.addEventListener('toggle', e => { if (e.target !== c) return; st.open = c.open; if (c.open) loadSrc().catch(() => {}); });
+    c.querySelectorAll('input[name=wgos]').forEach(x => x.onchange = () => { st.os = x.value; localStorage.setItem('bg.wgos', x.value); rerender(); });
+    if (st.os === 'android') return;
     c.querySelectorAll('input[name=wgw]').forEach(x => x.onchange = () => { st.where = x.value; rerender(); });
     c.querySelectorAll('input[name=wgtap]').forEach(x => x.onchange = () => { st.tap = x.value; localStorage.setItem('bg.wgtap', x.value); rerender(); });
     const ta = document.getElementById('wg-text'); if (ta) { ta.value = fill(code, cfg); ta.onfocus = () => ta.select(); }
