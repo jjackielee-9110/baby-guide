@@ -1,7 +1,7 @@
 // 육아 가이드 위젯 (iPhone · Scriptable 앱) — 잠금화면: 요약, 홈 화면: 오늘 기록
 // 앱 설정 → 📱 위젯 → "내 위젯 코드 복사"로 복사하면 아래 SET이 자동으로 채워집니다.
 // 읽기만 합니다(list_changes RPC). 가족 코드가 들어 있으니 가족 폰에만 붙여넣으세요.
-const SET = /*SET*/{ url: '', key: '', code: '' }/*END*/;
+const SET = /*SET*/{ url: '', key: '', code: '', tap: '' }/*END*/;
 
 const FEED = ['formula', 'breast', 'pumped'];
 const ICON = { formula: '🍼', breast: '🤱', pumped: '🥛', sleep: '😴', diaper: '🧷', bath: '🛁', nail: '✂️', temp: '🌡️', med: '💊', growth: '📏', memo: '📝' };
@@ -169,7 +169,7 @@ function home(w, s, r, family) {
 }
 function build(r, family) {
   const w = new ListWidget();
-  w.url = URLScheme.forRunningScript(); // 위젯을 누르면 이 스크립트가 다시 실행돼 최신 기록을 크게 보여준다
+  w.url = SET.tap || URLScheme.forRunningScript(); // 누르면 열 곳. 비어 있으면 이 스크립트를 다시 실행해 최신 기록을 크게 보여준다
   w.refreshAfterDate = new Date(Date.now() + 10 * 60000);
   if (r.at === null) {
     if (family === 'accessoryInline') { text(w, '🍼 연결 안 됨', Font.systemFont(12)); return w; }
