@@ -132,7 +132,7 @@ declare
     when p ~ '태변' then 'normal'  -- 출생 직후의 검은 태변은 정상이라 혈변 경고 대상이 아님
     when p ~ '흰|하얀|하얗|회색|회백|연노랑|연노란|연한\s*노' then 'pale'
     when p ~ '빨(?!리)|붉|검정|검은|까만|까맣|혈변|선홍|(^|\s)피(?=\s|가|도|나|섞|똥)' then 'red'
-    when p ~ '묽|설사|물똥|(^|\s)물\s?(거|꺼|커)' then 'watery'  -- "묽어"는 소리대로 "물거"로 받아써지기도 함
+    when p ~ '묽|설사|물똥|(^|\s)물\s?(거|꺼|커|근|거써|거서|것어|겄어)(요|서|야)?(?=[\s.,!?|]|$)' then 'watery'  -- "묽어"[물거]·"묽은"[물근]이 "물 거"처럼 소리대로 받아써짐
     else 'normal' end;
 begin
   if pee and not poo and color <> 'normal' then perform _say_no('소변 색은 말로 저장할 수 없어요. 앱의 메모에 남겨 주세요.'); end if;
