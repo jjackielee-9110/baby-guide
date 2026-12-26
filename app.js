@@ -808,7 +808,7 @@ function viewSettings() {
       : `<p class="muted">아직 공유 DB가 연결되지 않아 <b>이 기기에만</b> 저장됩니다. 연결되면 지금 기록은 내보내기로 옮길 수 있어요.</p>`}
     <input type="hidden" id="s-link" value="${h(link)}"></section>
   ${st.remote ? QuickLog.card({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, h }) : ''}
-  ${st.remote ? VoiceLog.card({ code: S().code, me: S().me, baby: f.baby_name, cfg: window.BG_CONFIG || {}, h }) : ''}
+  ${st.remote ? VoiceLog.card({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, h }) : ''}
   <section class="card"><h2>폰 홈 화면에 앱으로 설치</h2>
     <p><b>iPhone:</b> Safari로 열기 → 공유 버튼 → <b>홈 화면에 추가</b></p>
     <p><b>Android:</b> Chrome 메뉴(⋮) → <b>앱 설치</b> 또는 홈 화면에 추가</p></section>
