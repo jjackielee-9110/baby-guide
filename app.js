@@ -875,6 +875,7 @@ function openSheet(type, existing) {
     <label class="fld">${timer ? '시작' : '시각'}<input type="datetime-local" id="f-t" value="${toLocalInput(e.t)}"></label>
     ${timer ? `<label class="fld">종료 <span class="muted sm">(비워두면 진행 중 타이머)</span><input type="datetime-local" id="f-tend" value="${e.t_end ? toLocalInput(e.t_end) : ''}"></label>` : ''}
     <label class="fld">메모<input id="f-note" value="${h(d.note || '')}"></label>
+    ${d.say ? `<p class="sm muted" id="f-say">🎙 말로 기록할 때 들은 말: “${h(d.say)}”<br>내용이 다르면 위에서 고치고 저장하세요.</p>` : ''}
     <div class="actions">
       ${existing ? '<button type="button" class="btn ghost danger" id="f-del">삭제</button>' : ''}
       <button type="button" class="btn ghost" id="f-cancel">취소</button>
@@ -885,6 +886,7 @@ function openSheet(type, existing) {
   if (existing) $('#f-del').onclick = () => { Store.deleteEvent(existing.id); dlg.close(); toast('삭제했어요'); };
   dlg.querySelector('form').onsubmit = () => {
     const nd = {};
+    for (const k of ['src', 'say']) if (d[k] != null) nd[k] = d[k]; // 고쳐도 어디서 온 기록인지·들은 말은 남긴다
     const val = id => $(id)?.value?.trim();
     if (f.includes('ml')) nd.ml = val('#f-ml') ? Number(val('#f-ml')) : null;
     if (f.includes('side')) nd.side = dlg.querySelector('input[name=side]:checked')?.value;
