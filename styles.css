@@ -209,3 +209,5 @@ details.ql summary h2::after { content: '  펼치기 ▾'; font-size: 12px; colo
 details.ql[open] summary h2::after { content: ''; }
 /* 말로 기록 */
 .vl-row { margin: 6px 0; }
+/* 위젯 안내 */
+.wg-prev { width: 100%; height: auto; margin: 6px 0 4px; border-radius: 14px; }
