@@ -809,6 +809,7 @@ function viewSettings() {
     <input type="hidden" id="s-link" value="${h(link)}"></section>
   ${st.remote ? QuickLog.card({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, h }) : ''}
   ${st.remote ? VoiceLog.card({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, h }) : ''}
+  ${st.remote ? WidgetCard.card({ code: S().code, cfg: window.BG_CONFIG || {}, h }) : ''}
   <section class="card"><h2>폰 홈 화면에 앱으로 설치</h2>
     <p><b>iPhone:</b> Safari로 열기 → 공유 버튼 → <b>홈 화면에 추가</b></p>
     <p><b>Android:</b> Chrome 메뉴(⋮) → <b>앱 설치</b> 또는 홈 화면에 추가</p></section>
@@ -984,6 +985,7 @@ function afterRender() {
   $('#s-me-save')?.addEventListener('click', () => { Store.setMe($('#s-me').value.trim()); toast('변경했어요'); });
   if (tab === 'settings') QuickLog.bind({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, rerender: render, toast });
   if (tab === 'settings') VoiceLog.bind({ code: S().code, me: S().me, cfg: window.BG_CONFIG || {}, rerender: render, toast });
+  if (tab === 'settings') WidgetCard.bind({ code: S().code, cfg: window.BG_CONFIG || {}, rerender: render, toast });
   $('#s-share')?.addEventListener('click', async () => {
     const link = $('#s-link').value, text = `우리 아기 육아 앱에 초대해요. 링크를 열고 이름만 입력하면 돼요.\n가족 코드: ${S().code}`;
     if (navigator.share) { try { await navigator.share({ title: '육아 가이드 초대', text, url: link }); } catch {} }
