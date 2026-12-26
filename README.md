@@ -10,3 +10,4 @@
 - 잠금화면 빠른 기록: `quicklog.sql`을 SQL Editor에서 1회 실행 → 설정 → 🔒 잠금화면에서 바로 기록. iPhone 단축어(잠금화면 버튼·동작 버튼·뒷면 탭)/Android HTTP Shortcuts가 `quick_log` RPC를 직접 호출(앱을 열지 않음)
 - 말로 기록: `voicelog.sql`을 SQL Editor에서 1회 실행 → 설정 → 🎙 말로 기록. iPhone 단축어(텍스트 받아쓰기)가 `quick_say` RPC에 문장을 보내면 서버가 수유량·수면 시간·기저귀를 읽어 저장(애매하면 저장 안 함, “취소”로 되돌리기). `quick_log`와 별개
 - 위젯(iPhone): 설정 → 📱 위젯에서 코드를 복사해 무료 앱 Scriptable에 붙여넣기. 코드 원본은 `widget-ios.js`(복사할 때 `SET`에 서버 주소·가족 코드가 채워짐), 안내 카드는 `widget.js`. `list_changes` RPC로 읽기만 하므로 SQL 추가 실행 없음. 원본을 고치면 각 폰에서 다시 복사해야 반영됨
+- 위젯(Android): 무료 앱 HTTP Shortcuts의 Variable Widget 사용. 설정 → 📱 위젯 → Android에서 링크로 `widget-android.json`을 가져오고 가족 코드를 연결. 이 파일은 `node tools/build-android-widget.js`로 만들며(직접 고치지 않음) 가족 코드는 들어 있지 않음

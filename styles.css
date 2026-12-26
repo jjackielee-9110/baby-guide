@@ -211,3 +211,4 @@ details.ql[open] summary h2::after { content: ''; }
 .vl-row { margin: 6px 0; }
 /* 위젯 안내 */
 .wg-prev { width: 100%; height: auto; margin: 6px 0 4px; border-radius: 14px; }
+.ql-steps a.btn { display: inline-block; text-decoration: none; }
