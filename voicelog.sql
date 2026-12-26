@@ -4,6 +4,7 @@
 -- 호출: POST {SUPABASE_URL}/rest/v1/rpc/quick_say  헤더 apikey: {anon key}
 --       본문 {"p_code":"가족코드","p_text":"2시에 분유 120 먹고 1시간 반 잤어","p_by":"엄마"}
 --       p_dry: true 면 어떻게 알아들었는지만 답하고 저장하지 않음
+-- 기록되는 것: 수유량 · 수면 시간 · 기저귀(소변/대변, 대변 색·상태)
 -- 원칙: 한 군데라도 애매하면 아무것도 저장하지 않고 "⚠️ 기록 안 함"과 이유를 돌려줌
 
 -- 못 알아들은 이유를 문장으로 던지는 함수 (quick_say가 받아서 그대로 돌려줌)
@@ -112,21 +113,39 @@ create or replace function _say_dur(p interval) returns text language sql immuta
   select case when p >= interval '1 hour' then floor(extract(epoch from p) / 3600)::int || '시간' else '' end
     || case when floor(extract(epoch from p) / 60)::int % 60 = 0 and p >= interval '1 hour' then '' else case when p >= interval '1 hour' then ' ' else '' end || (floor(extract(epoch from p) / 60)::int % 60) || '분' end $$;
 
--- 문장 → [{type, ml, t, t_end, open, wake}] (DB는 읽지 않음)
+-- 기저귀 구절 → {kind, color, note} (앱의 기저귀 기록과 같은 값). 종류가 안 들리면 kind = null
+create or replace function _say_diaper(p text) returns jsonb language plpgsql immutable as $$
+declare
+  both_ boolean := p ~ '소대변|대소변|둘\s*다';
+  pee boolean := both_ or p ~ '소변|오줌|(^|\s)쉬(?=\s|야|했|를|하|랑|만|도|,)';
+  poo boolean := both_ or p ~ '대변|응가|똥|태변|설사|(^|\s)변(?=\s|을|이|은|도|만|,)';
+  color text := case
+    when p ~ '태변' then 'normal'  -- 출생 직후의 검은 태변은 정상이라 혈변 경고 대상이 아님
+    when p ~ '흰|하얀|하얗|회색|회백|연노랑|연노란|연한\s*노' then 'pale'
+    when p ~ '빨(?!리)|붉|검정|검은|까만|까맣|혈변|선홍|(^|\s)피(?=\s|가|도|나|섞|똥)' then 'red'
+    when p ~ '묽|설사|물똥' then 'watery'
+    else 'normal' end;
+begin
+  if pee and not poo and color <> 'normal' then perform _say_no('소변 색은 말로 저장할 수 없어요. 앱의 메모에 남겨 주세요.'); end if;
+  return jsonb_build_object('kind', case when pee and poo then 'both' when poo then 'poo' when pee then 'pee' end, 'color', color, 'note', case when p ~ '태변' then '태변' end);
+end $$;
+
+-- 문장 → [{type, ml 또는 kind·color, t, t_end}] (DB는 읽지 않음)
 create or replace function _say_parse(p_text text) returns jsonb language plpgsql as $$
 declare
   s text := _say_norm(p_text); segs text[]; seg text; items jsonb := '[]'; cur text := ''; cls text; ccls text := '';
   groups text[] := '{}'; gcls text[] := '{}'; k int := 0; i int;
   x jsonb; amt int; nums text[]; nowt timestamptz := now(); tail text; role text; pt timestamptz; a timestamptz; b timestamptz;
-  is_feed boolean; is_sleep boolean; has_wake boolean; has_start boolean; dur interval; nc int; ty text; c1 jsonb; c2 jsonb;
+  is_feed boolean; is_sleep boolean; is_diaper boolean; dp jsonb; has_wake boolean; has_start boolean; dur interval; nc int; ty text; c1 jsonb; c2 jsonb;
   feed_re text := '분유|수유|유축|모유|직수|젖병|맘마|먹|마셨|마시|ml|밀리|미리|cc|씨씨|시시';
   wake_re text := '깼|깨(?!끗)|깬|깸|일어나|일어났|기상';
   start_re text := '잠\s*들|잠\s*듦|재웠|재워|재우|재움|자기 시작|자고 ?있|자는 ?중|잔다|자요|째';
+  diaper_re text := '기저귀|소변|대변|소대변|응가|오줌|똥|태변|설사|묽|(^|\s)쉬(?=\s|야|했|를|하|랑|만|도|,)|(^|\s)변(?=\s|을|이|은|도|만|,)';
   sleep_re text := '잤|자고|자는|자서|잔|자요|자기 시작|잠(?!깐|시)|재웠|재워|재우|재움|수면';
 begin
-  if s ~ '(^|\s)(안|못)\s*(먹|자|잤|깼|깨|잠|마)|지\s*(않|못)|거부' then perform _say_no('"안/못"이 들려서 저장하지 않았어요.'); end if;
-  if s ~ '먹일|먹을|재울|예정|남겼|남김|남았' then perform _say_no('실제로 먹은 양(ml)이나 잔 시간만 말해 주세요.'); end if;
-  if s ~ '소변|대변|응가|기저귀|체온|몸무게|목욕' then perform _say_no('말로는 수유량과 수면만 기록돼요. 기저귀 등은 버튼이나 앱에서 기록해 주세요.'); end if;
+  if s ~ '(^|\s)(안|못)\s*(먹|자|잤|깼|깨|잠|마|봤|보|쌌|싸|갈|했|나)|지\s*(않|못)|거부' then perform _say_no('"안/못"이 들려서 저장하지 않았어요.'); end if;
+  if s ~ '먹일|먹을|재울|갈아야|갈아\s*줘야|예정|남겼|남김|남았' then perform _say_no('이미 한 일과 실제로 먹은 양(ml)만 말해 주세요.'); end if;
+  if s ~ '체온|몸무게|목욕' then perform _say_no('말로는 수유·수면·기저귀만 기록돼요. 나머지는 앱에서 기록해 주세요.'); end if;
   if s ~ '그제|그저께|내일|모레' then perform _say_no('오늘과 어제 기록만 말로 할 수 있어요. 앱에서 입력해 주세요.'); end if;
   if s ~ '\d{5,}' then perform _say_no('숫자가 너무 커요. 다시 말해 주세요.'); end if;
   if s ~ '\d\s*\.\s*\d' then perform _say_no('소수점은 못 알아들어요. "1시간 30분"처럼 말해 주세요.'); end if;
@@ -134,15 +153,20 @@ begin
 
   -- 구절 나누기: "먹고", "자고", "그리고" 등
   s := regexp_replace(s, '(먹고서|먹고|먹였고|먹이고|먹었고|먹은\s*(?:뒤|후|다음)에?|먹여서|먹자마자|먹다가?|마시고|수유하고|(?:ml|밀리리터|밀리|미리|cc|씨씨|시시)(?:\s*하고)?|먹었어요?|먹였어요?|먹음|먹임|먹었습니다|자고(?!\s*있)|잤고|잤어요?|깼고|깨서|깨고|깼어요?|일어나서|그리고|그\s*다음에?|,|\.)', '\1|', 'g');
+  s := regexp_replace(s, '(보고\s*나서|보고|봤고|봤는데|쌌고|싸고|갈고\s*나서|갈고|갈았고|갈았는데|했고|봤어요?|쌌어요?|갈았어요?|했어요?)(?=[\s,.|])', '\1|', 'g');
+  s := regexp_replace(s, '((?:분유|유축|수유)\s*\d+)\s+(?=소변|대변|대소변|소대변|응가|오줌|똥|쉬|기저귀)', '\1|', 'g');  -- "분유 120 소변"
+  s := regexp_replace(s, '(소변|대변|응가|오줌|똥|기저귀)\s+(?=분유|유축|수유)', '\1|', 'g');                       -- "소변 분유 120"
   segs := string_to_array(s, '|');
   foreach seg in array segs loop
     if trim(seg, ' .,?!') = '' then continue; end if;
-    is_feed := seg ~ feed_re; is_sleep := seg ~ sleep_re or seg ~ wake_re;
-    if is_feed and is_sleep then perform _say_no('수유와 수면을 "먹고", "그리고"로 이어서 말하거나 한 번에 하나씩 말해 주세요.'); end if;
-    cls := case when is_feed then 'f' when is_sleep then 's' else '' end;
+    is_feed := seg ~ feed_re; is_sleep := seg ~ sleep_re or seg ~ wake_re; is_diaper := seg ~ diaper_re;
+    if is_feed::int + is_sleep::int + is_diaper::int > 1 then perform _say_no('수유·수면·기저귀를 "먹고", "그리고"로 이어서 말하거나 한 번에 하나씩 말해 주세요.'); end if;
+    cls := case when is_feed then 'f' when is_sleep then 's' when is_diaper then 'd' else '' end;
     if k = 0 or not (cls = '' or gcls[k] = '' or (cls = gcls[k] and (cls = 's'
+         -- 기저귀는 따로 시각을 말했을 때만 두 건으로 ("소변 보고 대변도 봤어" = 한 건)
+         or (cls = 'd' and (_say_diaper(groups[k])->>'kind' is null or not (seg ~ '방금|지금' or _say_times(seg)->'clocks' <> '[]' or _say_times(seg)->>'ago' is not null)))
          -- 양이 아직 안 나온 수유 구절끼리는 하나로 ("2시에 먹였는데, 120ml")
-         or not (_say_times(groups[k])->>'rest' ~ '\d') or not (_say_times(seg)->>'rest' ~ '\d')))) then
+         or (cls = 'f' and (not (_say_times(groups[k])->>'rest' ~ '\d') or not (_say_times(seg)->>'rest' ~ '\d')))))) then
       k := k + 1; groups[k] := seg; gcls[k] := cls;
     else
       groups[k] := groups[k] || ' ' || seg; if gcls[k] = '' then gcls[k] := cls; end if;
@@ -168,6 +192,16 @@ begin
       if length(nums[1]) > 3 or nums[1]::int not between 1 and 400 then perform _say_no('수유량이 이상해요: ' || nums[1] || 'ml (1~400만 가능)'); end if;
       if nc = 1 and c1->>'day' is null and pt < nowt - interval '12 hours' then perform _say_no('시각이 아직 안 지났거나 너무 오래됐어요. 어제라면 "어제"를 붙여 주세요.'); end if;
       items := items || jsonb_build_object('type', case when seg ~ '유축|모유' then 'pumped' else 'formula' end, 'ml', nums[1]::int, 't', pt, 'said', pt is not null);
+
+    elsif gcls[i] = 'd' then
+      if nc > 1 then perform _say_no('기저귀 시각이 두 개로 들렸어요. 하나씩 나눠서 말해 주세요.'); end if;
+      if seg ~ '없' then perform _say_no('"없"이 들려서 저장하지 않았어요. 본 것만 말해 주세요.'); end if;
+      if seg ~ '(두|세|네|여러|\d)\s*번' then perform _say_no('기저귀는 한 번에 한 건씩 말해 주세요.'); end if;
+      if x->>'rest' ~ '\d' or dur is not null then perform _say_no('기저귀 기록에서 숫자를 못 알아들었어요. "30분 전에 소변"처럼 말해 주세요.'); end if;
+      if nc = 1 and c1->>'day' is null and pt < nowt - interval '12 hours' then perform _say_no('시각이 아직 안 지났거나 너무 오래됐어요. 어제라면 "어제"를 붙여 주세요.'); end if;
+      dp := _say_diaper(seg);
+      if dp->>'kind' is null then perform _say_no('소변인지 대변인지 안 들렸어요. "소변", "대변", "소변 대변"처럼 말해 주세요.'); end if;
+      items := items || (jsonb_strip_nulls(dp) || jsonb_build_object('type', 'diaper', 't', pt, 'said', pt is not null));
 
     elsif gcls[i] = 's' then
       if x->>'rest' ~ '\d' then perform _say_no('수면 시간의 숫자를 못 알아들었어요. "1시간 30분 잤어"처럼 말해 주세요.'); end if;
@@ -202,7 +236,7 @@ begin
       if a is not null and coalesce(b, nowt) - a > interval '16 hours' then perform _say_no('수면이 16시간을 넘어요. 시각을 다시 말해 주세요.'); end if;
       if a is not null and b is not null and b - a < interval '1 minute' then perform _say_no('수면 시간이 0분으로 들렸어요.'); end if;
       items := items || jsonb_build_object('type', 'sleep', 't', a, 't_end', b, 'free', nc = 0 and x->>'ago' is null and dur is not null and b is not null);
-    else perform _say_no('수유량이나 수면 시간을 못 알아들었어요. "분유 120", "1시간 반 잤어"처럼 말해 주세요.');
+    else perform _say_no('수유·수면·기저귀 내용을 못 알아들었어요. "분유 120", "1시간 반 잤어", "소변"처럼 말해 주세요.');
     end if;
   end loop;
   if (select count(*) from jsonb_array_elements(items) e where e->>'type' = 'sleep') > 1 then perform _say_no('수면이 두 번 들렸어요. 한 번에 하나씩 말해 주세요.'); end if;
@@ -251,7 +285,16 @@ begin
     perform pg_advisory_xact_lock(hashtext(f::text));  -- 두 폰이 동시에 말해도 중복 확인이 맞게
     for it in select * from jsonb_array_elements(items) loop
       a := (it->>'t')::timestamptz; b := (it->>'t_end')::timestamptz;
-      if it->>'type' <> 'sleep' then
+      if it->>'type' = 'diaper' then
+        if exists (select 1 from events where family_id = f and not deleted and type = 'diaper' and data->>'kind' = it->>'kind' and abs(extract(epoch from t - a)) <= 180) then
+          perform _say_no(_say_hm(a) || '쯤 같은 기저귀 기록이 이미 있어요 (중복 방지).'); end if;
+        insert into events(id, family_id, type, data, t, by_name) values (gen_random_uuid(), f, 'diaper', meta || (it - 'type' - 't' - 'said'), a, who);
+        out := out || '🧷 ' || case it->>'kind' when 'pee' then '소변' when 'poo' then '대변' else '소변+대변' end
+          || case when it ? 'note' then '(태변)' else case it->>'color' when 'watery' then '(묽음)' when 'pale' then '(흰색·회색·연노랑)' when 'red' then '(빨강·검정)' else '' end end || ' · ' || _say_hm(a) || E'\n'
+          -- 앱에서 직접 기록할 때 뜨는 경고와 같은 내용
+          || case it->>'color' when 'pale' then E'⚠️ 담즙정체(담도폐쇄 등) 신호일 수 있어요. 기저귀 사진을 찍고 빨리 진료받으세요.\n'
+               when 'red' then E'⚠️ 혈변 가능성. 진료받으세요(철분제·특정 음식 때문일 수도 있음).\n' else '' end;
+      elsif it->>'type' <> 'sleep' then
         if exists (select 1 from events where family_id = f and not deleted and type = it->>'type' and (data->>'ml')::numeric = (it->>'ml')::numeric and abs(extract(epoch from t - a)) <= 180) then
           perform _say_no(_say_hm(a) || '쯤 ' || (it->>'ml') || 'ml가 이미 있어요 (중복 방지).'); end if;
         insert into events(id, family_id, type, data, t, by_name) values (gen_random_uuid(), f, it->>'type', meta || jsonb_build_object('ml', (it->>'ml')::int), a, who);
@@ -285,8 +328,8 @@ begin
 end $$;
 
 revoke execute on function _say_no(text), _say_num(text), _say_norm(text), _say_clock(text), _say_near(jsonb, timestamptz, int),
-  _say_times(text), _say_hm(timestamptz), _say_dur(interval), _say_parse(text) from public, anon, authenticated;
+  _say_times(text), _say_diaper(text), _say_hm(timestamptz), _say_dur(interval), _say_parse(text) from public, anon, authenticated;
 revoke execute on function quick_say(text, text, text, boolean) from public;
 grant execute on function quick_say(text, text, text, boolean) to anon;
 notify pgrst, 'reload schema';
-select 'OK: 말로 기록(quick_say) 준비 완료' as result;
+select 'OK: 말로 기록(quick_say · 기저귀 포함) 준비 완료' as result;

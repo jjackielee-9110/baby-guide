@@ -7,6 +7,8 @@ const FEED = ['formula', 'breast', 'pumped'];
 const ICON = { formula: '🍼', breast: '🤱', pumped: '🥛', sleep: '😴', diaper: '🧷', bath: '🛁', nail: '✂️', temp: '🌡️', med: '💊', growth: '📏', memo: '📝' };
 const NAME = { bath: '목욕', nail: '손톱', memo: '메모', growth: '성장', med: '약' };
 const KIND = { pee: '소변', poo: '대변', both: '소변+대변' };
+const POO = { watery: '묽음', pale: '흰색·회색 ⚠️', red: '빨강·검정 ⚠️' };
+const DROP = { pee: '💧', poo: '💩', both: '💧💩' };
 const SIDE = { L: '왼쪽', R: '오른쪽', B: '양쪽' };
 const HOUR = 3600000;
 
@@ -86,13 +88,18 @@ const dayWord = t => {
 const when = t => (dayWord(t) === '오늘' ? '' : dayWord(t) + ' ') + hm(t);
 const feedLine = s => s.feed ? `${when(s.feed.t)} · ${amount(s.feed)}` : '수유 기록 없음';
 const totalLine = (s, at) => `${dayWord(at)} ${s.n}회${s.ml ? ` ${s.ml}ml` : ''}`;
+const diaperLine = s => {
+  if (!s.diaper) return '🧷 -';
+  const d = s.diaper.data || {};
+  return `${['pale', 'red'].includes(d.color) ? '⚠️' : ''}${DROP[d.kind] || '🧷'} ${when(s.diaper.t)}`; // 잠금화면 폭이 좁아 종류를 아이콘으로
+};
 const sleepLine = s => s.running ? `${when(s.running.t)}부터 자는 중` : s.woke ? `${when(s.woke.t_end)}에 깼어요` : '수면 기록 없음';
 const stamp = r => r.offline ? `⚠️ 연결 안 됨 · ${when(r.at)} 기준` : `${when(r.at)} 기준`;
 function detail(e) {
   const d = e.data || {};
   if (FEED.includes(e.type)) return amount(e);
   if (e.type === 'sleep') return e.t_end ? `~${hm(e.t_end)} (${dur(ms(e.t_end) - ms(e.t))})` : '자는 중';
-  if (e.type === 'diaper') return (KIND[d.kind] || '기저귀') + (['pale', 'red'].includes(d.color) ? ' ⚠️' : '');
+  if (e.type === 'diaper') return [KIND[d.kind] || '기저귀', POO[d.color], d.note].filter(Boolean).join(' ');
   if (e.type === 'temp') return d.c ? `${d.c}℃${Number(d.c) >= 38 ? ' ⚠️' : ''}` : '체온';
   if (e.type === 'growth') return [d.kg && `${d.kg}kg`, d.cm && `${d.cm}cm`].filter(Boolean).join(' ') || '성장';
   if (e.type === 'med') return [d.med || '약', d.dose].filter(Boolean).join(' ');
@@ -115,7 +122,7 @@ function text(box, str, font, color, opt = {}) {
 function lockRect(w, s, r) {
   // iOS 26에서 긴 글 하나는 두 줄로 잘리는 문제가 보고돼 줄마다 따로 넣는다
   text(w, `🍼 ${feedLine(s)}`, Font.boldSystemFont(15));
-  text(w, `${totalLine(s, r.at)} · 🧷 ${s.diaper ? when(s.diaper.t) : '-'}`, Font.mediumSystemFont(12));
+  text(w, `${totalLine(s, r.at)} · ${diaperLine(s)}`, Font.mediumSystemFont(12));
   text(w, `😴 ${sleepLine(s)}`, Font.mediumSystemFont(12));
   text(w, stamp(r), Font.systemFont(9), null, { opacity: 0.7 });
 }

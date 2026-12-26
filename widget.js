@@ -12,7 +12,7 @@ const WidgetCard = (() => {
     <text x="170" y="72" text-anchor="middle" font-size="50" font-weight="700">15:42</text>
     <rect x="76" y="86" width="188" height="72" rx="12" opacity=".16"/>
     <text x="86" y="105" font-size="14.5" font-weight="700">🍼 14:10 · 120ml</text>
-    <text x="86" y="122" font-size="11.5">오늘 6회 720ml · 🧷 13:30</text>
+    <text x="86" y="122" font-size="11.5">오늘 6회 720ml · 💧 13:30</text>
     <text x="86" y="138" font-size="11.5">😴 15:20부터 자는 중</text>
     <text x="86" y="151" font-size="8.5" opacity=".75">15:35 기준</text></g></svg>`;
   const homePrev = () => `<svg viewBox="0 0 340 170" class="wg-prev" role="img" aria-label="홈 화면 중간 크기 위젯 예시: 왼쪽 요약, 오른쪽 오늘 기록">
