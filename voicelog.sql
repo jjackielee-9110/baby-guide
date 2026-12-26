@@ -113,6 +113,15 @@ create or replace function _say_dur(p interval) returns text language sql immuta
   select case when p >= interval '1 hour' then floor(extract(epoch from p) / 3600)::int || '시간' else '' end
     || case when floor(extract(epoch from p) / 60)::int % 60 = 0 and p >= interval '1 hour' then '' else case when p >= interval '1 hour' then ' ' else '' end || (floor(extract(epoch from p) / 60)::int % 60) || '분' end $$;
 
+-- 대변 구절에서 아는 말을 뺀 나머지 = 못 알아들은 말 (색·상태를 잘못 받아썼을 수 있어 조용히 버리지 않음)
+create or replace function _say_left(p text) returns text language sql immutable as $$
+  select string_agg(w, ' ' order by i) from regexp_split_to_table(trim(regexp_replace(p, '[^0-9a-z가-힣]+', ' ', 'g')), ' ') with ordinality x(w, i)
+  where w <> '' and w !~ '^(쯤|정도|경)?(에|쯤|정도|경|부터|까지)$' and not (i = 1 and w ~ '^[가-힣]{2,4}(가|는)$')  -- 맨 앞의 "○○가"는 아기 이름으로 봄
+    and w !~ ('^(기저귀|소변|대변|소대변|대소변|응가|오줌|똥|물똥|태변|변|쉬|색|색깔|상태|양|아기|애기|우리|오늘|아까|방금|지금|이제|전|한|번|조금|많이|살짝|약간|좀|또|다|둘|둘다|같이|그리고|그런데|근데|나서|잘'
+      || '|정상|노란|노란색|노랑|황금색|갈색|녹색|초록색?|봤|쌌|갈았|갈|했|나왔|있|있었|보고|싸고|봄|쌈|함)'
+      || '(이|가|은|는|을|를|도|만|에|쯤|이랑|랑|하고|고|어|어요|는데|는데요|습니다|음|이야|이에요|예요|이었어|이었어요|였어|였어요|부터)?$')
+$$;
+
 -- 기저귀 구절 → {kind, color, note} (앱의 기저귀 기록과 같은 값). 종류가 안 들리면 kind = null
 create or replace function _say_diaper(p text) returns jsonb language plpgsql immutable as $$
 declare
@@ -123,7 +132,7 @@ declare
     when p ~ '태변' then 'normal'  -- 출생 직후의 검은 태변은 정상이라 혈변 경고 대상이 아님
     when p ~ '흰|하얀|하얗|회색|회백|연노랑|연노란|연한\s*노' then 'pale'
     when p ~ '빨(?!리)|붉|검정|검은|까만|까맣|혈변|선홍|(^|\s)피(?=\s|가|도|나|섞|똥)' then 'red'
-    when p ~ '묽|설사|물똥' then 'watery'
+    when p ~ '묽|설사|물똥|(^|\s)물\s?(거|꺼|커|근|거써|거서|것어|겄어)(요|서|야)?(?=[\s.,!?|]|$)' then 'watery'  -- "묽어"[물거]·"묽은"[물근]이 "물 거"처럼 소리대로 받아써짐
     else 'normal' end;
 begin
   if pee and not poo and color <> 'normal' then perform _say_no('소변 색은 말로 저장할 수 없어요. 앱의 메모에 남겨 주세요.'); end if;
@@ -141,6 +150,7 @@ declare
   wake_re text := '깼|깨(?!끗)|깬|깸|일어나|일어났|기상';
   start_re text := '잠\s*들|잠\s*듦|재웠|재워|재우|재움|자기 시작|자고 ?있|자는 ?중|잔다|자요|째';
   diaper_re text := '기저귀|소변|대변|소대변|응가|오줌|똥|태변|설사|묽|(^|\s)쉬(?=\s|야|했|를|하|랑|만|도|,)|(^|\s)변(?=\s|을|이|은|도|만|,)';
+  left_ text;
   sleep_re text := '잤|자고|자는|자서|잔|자요|자기 시작|잠(?!깐|시)|재웠|재워|재우|재움|수면';
 begin
   if s ~ '(^|\s)(안|못)\s*(먹|자|잤|깼|깨|잠|마|봤|보|쌌|싸|갈|했|나)|지\s*(않|못)|거부' then perform _say_no('"안/못"이 들려서 저장하지 않았어요.'); end if;
@@ -201,6 +211,11 @@ begin
       if nc = 1 and c1->>'day' is null and pt < nowt - interval '12 hours' then perform _say_no('시각이 아직 안 지났거나 너무 오래됐어요. 어제라면 "어제"를 붙여 주세요.'); end if;
       dp := _say_diaper(seg);
       if dp->>'kind' is null then perform _say_no('소변인지 대변인지 안 들렸어요. "소변", "대변", "소변 대변"처럼 말해 주세요.'); end if;
+      if dp->>'kind' <> 'pee' and dp->>'color' = 'normal' and dp->>'note' is null then
+        left_ := _say_left(replace(x->>'rest', '전', ' '));
+        if left_ is not null then dp := dp || jsonb_build_object('note', '못 알아들은 말: ' || left_, 'left', left_);
+        elsif seg !~ '정상|노란|노랑|노랗|황금|갈색|녹색|초록' then dp := dp || '{"nocolor": true}'; end if;
+      end if;
       items := items || (jsonb_strip_nulls(dp) || jsonb_build_object('type', 'diaper', 't', pt, 'said', pt is not null));
 
     elsif gcls[i] = 's' then
@@ -288,9 +303,10 @@ begin
       if it->>'type' = 'diaper' then
         if exists (select 1 from events where family_id = f and not deleted and type = 'diaper' and data->>'kind' = it->>'kind' and abs(extract(epoch from t - a)) <= 180) then
           perform _say_no(_say_hm(a) || '쯤 같은 기저귀 기록이 이미 있어요 (중복 방지).'); end if;
-        insert into events(id, family_id, type, data, t, by_name) values (gen_random_uuid(), f, 'diaper', meta || (it - 'type' - 't' - 'said'), a, who);
+        insert into events(id, family_id, type, data, t, by_name) values (gen_random_uuid(), f, 'diaper', meta || (it - 'type' - 't' - 'said' - 'left' - 'nocolor'), a, who);
         out := out || '🧷 ' || case it->>'kind' when 'pee' then '소변' when 'poo' then '대변' else '소변+대변' end
-          || case when it ? 'note' then '(태변)' else case it->>'color' when 'watery' then '(묽음)' when 'pale' then '(흰색·회색·연노랑)' when 'red' then '(빨강·검정)' else '' end end || ' · ' || _say_hm(a) || E'\n'
+          || case when it->>'note' = '태변' then '(태변)' when it ? 'nocolor' then '(색 말 없음, 정상으로 저장)' else case it->>'color' when 'watery' then '(묽음)' when 'pale' then '(흰색·회색·연노랑)' when 'red' then '(빨강·검정)' else '' end end || ' · ' || _say_hm(a) || E'\n'
+          || case when it ? 'left' then '❓ "' || (it->>'left') || E'"은(는) 못 알아들어서 대변 상태를 정상으로 뒀어요. 앱에서 확인해 주세요.\n' else '' end
           -- 앱에서 직접 기록할 때 뜨는 경고와 같은 내용
           || case it->>'color' when 'pale' then E'⚠️ 담즙정체(담도폐쇄 등) 신호일 수 있어요. 기저귀 사진을 찍고 빨리 진료받으세요.\n'
                when 'red' then E'⚠️ 혈변 가능성. 진료받으세요(철분제·특정 음식 때문일 수도 있음).\n' else '' end;
@@ -328,8 +344,8 @@ begin
 end $$;
 
 revoke execute on function _say_no(text), _say_num(text), _say_norm(text), _say_clock(text), _say_near(jsonb, timestamptz, int),
-  _say_times(text), _say_diaper(text), _say_hm(timestamptz), _say_dur(interval), _say_parse(text) from public, anon, authenticated;
+  _say_times(text), _say_diaper(text), _say_left(text), _say_hm(timestamptz), _say_dur(interval), _say_parse(text) from public, anon, authenticated;
 revoke execute on function quick_say(text, text, text, boolean) from public;
 grant execute on function quick_say(text, text, text, boolean) to anon;
 notify pgrst, 'reload schema';
-select 'OK: 말로 기록(quick_say · 기저귀 포함) 준비 완료' as result;
+select 'OK: 말로 기록(quick_say · 기저귀 v2) 준비 완료' as result;
