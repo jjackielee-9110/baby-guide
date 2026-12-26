@@ -1,6 +1,6 @@
 /* 오프라인 캐시: 앱 파일은 캐시 우선 + 백그라운드 갱신, 외부(Supabase)는 건드리지 않음 */
-const C = 'bg-v6';
-const FILES = ['./', 'index.html', 'styles.css', 'config.js', 'data.js', 'months.js', 'extras.js', 'books.js', 'growth-data.js', 'logkit.js', 'store.js', 'quick.js', 'app.js', 'sheet.html', 'icon.svg', 'manifest.webmanifest'];
+const C = 'bg-v7';
+const FILES = ['./', 'index.html', 'styles.css', 'config.js', 'data.js', 'months.js', 'extras.js', 'books.js', 'growth-data.js', 'logkit.js', 'store.js', 'quick.js', 'voice.js', 'app.js', 'sheet.html', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
