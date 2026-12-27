@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f3ee">
+<meta name="robots" content="noindex">
+<title>안드로이드 설치 안내 · 육아 가이드</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { padding-bottom: 40px; } h1 { font-size: 21px; margin: 12px 4px 4px; } .lead { margin: 0 4px 12px; }
+  .bar { height: 8px; border-radius: 9px; background: var(--line); margin: 0 4px 14px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--ok); transition: width .3s; }
+  .step > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; } .step > summary::-webkit-details-marker { display: none; }
+  .step .no { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; } .step.ok .no { background: var(--ok); }
+  .step summary b { font-size: 16px; } .step summary small { display: block; color: var(--muted); font-size: 12.5px; }
+  .step svg.pic { width: 100%; height: auto; border-radius: 14px; margin: 12px 0 4px; }
+  .step a.btn { display: inline-block; text-decoration: none; } .step ol { padding-left: 20px; font-size: 14.5px; line-height: 1.65; } .step li { margin-bottom: 8px; }
+  .donebox { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 10px 0 4px; margin-top: 10px; font-weight: 600; font-size: 14px; } .donebox input { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📱 안드로이드 설치 안내</h1>
+  <p class="lead muted sm">위에서부터 하나씩 하면 돼요. 버튼은 이 폰에서 바로 눌러요. 1~3번만 해도 말로 기록할 수 있어요.</p>
+  <div id="warn"></div>
+  <div class="bar" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="5"><i></i></div>
+
+  <details class="card step" id="s1"><summary><span class="no">1</span><span><b>가족에 참여하기</b><small id="who">이름만 넣으면 돼요</small></span></summary>
+    <p class="sm">기록에 표시될 이름(예: 아빠)을 넣고 <b>참여하기</b>를 누르면 이 안내로 돌아와요.</p>
+    <a class="btn" id="join">참여하러 가기</a></details>
+
+  <details class="card step" id="s2"><summary><span class="no">2</span><span><b>앱으로 설치하기</b><small>말로 기록 · 육아가이드 두 개</small></span></summary>
+    <svg class="pic" viewBox="0 0 340 120" role="img" aria-label="Chrome 메뉴에서 앱 설치를 누르면 홈 화면에 아이콘이 생김"><rect width="340" height="120" fill="#cfd8e6"/><rect x="24" y="16" width="130" height="88" rx="12" fill="#fff"/><circle cx="140" cy="28" r="2"/><circle cx="140" cy="35" r="2"/><circle cx="140" cy="42" r="2"/><rect x="40" y="48" width="98" height="26" rx="8" fill="#fde8d8"/><text x="89" y="65" text-anchor="middle" font-size="12" font-weight="700" fill="#2f2a26">앱 설치</text><path d="M168 60h28m-8-7 8 7-8 7" stroke="#6b7690" stroke-width="3" fill="none"/><rect x="232" y="30" width="52" height="52" rx="14" fill="#e07a5f"/><text x="258" y="65" text-anchor="middle" font-size="26">👶</text><text x="258" y="99" text-anchor="middle" font-size="11" fill="#2f2a26">육아가이드</text></svg>
+    <p class="sm">앱을 <b>두 개</b> 만들어요. <b>순서대로</b> 해 주세요. 순서가 바뀌면 첫째 앱의 설치 버튼이 안 나올 수 있어요.</p>
+    <ol><li><b>말로 기록</b> <span class="muted sm">(빅스비로 부르는 앱)</span><br><a class="btn sm" href="./say/?install=1" data-need>말로 기록 앱 만들기</a></li>
+      <li><b>육아가이드</b><br><button type="button" class="btn sm" id="install" hidden>육아가이드 설치</button> <span class="sm" id="install-t">이 화면에서 Chrome 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → <b>설치</b></span></li></ol>
+    <label class="donebox"><input type="checkbox" data-done="s2">설치했어요</label></details>
+
+  <details class="card step" id="s3"><summary><span class="no">3</span><span><b>말로 기록하기</b><small>“하이 빅스비, 말로 기록 열어 줘”</small></span></summary>
+    <svg class="pic" viewBox="0 0 340 128" role="img" aria-label="하이 빅스비 말로 기록 열어 줘 라고 부르면 앱이 열려 듣고, 분유 120이라고 말하면 기록됨"><rect width="340" height="128" fill="#fdf0e6"/><rect x="10" y="30" width="96" height="58" rx="14" fill="#fff"/><g font-size="9.5" font-weight="700" fill="#2f2a26" text-anchor="middle"><text x="58" y="54">“하이 빅스비,</text><text x="58" y="72">말로 기록 열어 줘”</text></g><path d="M110 59h14m-6-6 6 6-6 6M219 59h12m-5-5 5 5-5 5" stroke="#9a8f84" stroke-width="2.5" fill="none"/><circle cx="146" cy="59" r="17" fill="#e07a5f"/><text x="146" y="65" text-anchor="middle" font-size="16">🎙</text><text x="190" y="63" text-anchor="middle" font-size="10" font-weight="700" fill="#2f2a26">“분유 120”</text><rect x="236" y="30" width="94" height="58" rx="12" fill="#fff"/><text x="283" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#3d9970">✅ 기록했어요</text><text x="283" y="74" text-anchor="middle" font-size="11" fill="#2f2a26">🍼 분유 120ml</text><text x="170" y="114" text-anchor="middle" font-size="11" fill="#8a7f74">못 알아들으면 저장하지 않고 이유를 알려줘요</text></svg>
+    <ol><li><b>빅스비:</b> <b>“하이 빅스비, 말로 기록 열어 줘”</b> → 화면이 <b>듣고 있어요</b>로 바뀌면 <b>“분유 120”</b><br><span class="muted sm">불러도 답이 없으면 폰 설정 → 유용한 기능 → 빅스비에서 <b>음성 호출</b>을 켜세요.</span></li>
+      <li><b>Gemini를 쓴다면:</b> “헤이 구글, 말로 기록 열어 줘”</li>
+      <li><b>손으로:</b> 홈 화면의 <b>말로 기록</b> 아이콘이나 육아 앱 오른쪽 아래 <b>🎙</b></li></ol>
+    <p class="sm">잘못 기록되면 <b>방금 것 취소</b>를 누르세요. 폰이 잠겨 있으면 먼저 잠금을 풀어야 할 수 있어요.</p>
+    <details class="more"><summary>옆 버튼 두 번 눌러 바로 말하기 ▾</summary><p class="sm">폰 <b>설정 → 유용한 기능 → 측면 버튼 → 두 번 누르기</b>에서 <b>말로 기록</b> 앱을 고르세요.</p></details>
+    <details class="more"><summary>빅스비가 다른 앱을 열거나 못 찾아요 ▾</summary><p class="sm">폰 <b>설정 → 모드 및 루틴 → 루틴 → ＋</b>에서 조건은 <b>수동으로 시작</b>, 동작은 <b>앱 열기 → 말로 기록</b>으로 만들고 이름을 <b>아기 기록</b>으로 저장하세요. 그다음 <b>“하이 빅스비, 아기 기록 루틴 실행해 줘”</b>라고 해 보세요.</p></details>
+    <details class="more"><summary>이렇게 말하면 돼요 ▾</summary><ul class="sm"><li>“30분 전에 분유 90” · “2시에 분유 120 먹고 1시간 반 잤어”</li><li>“방금 잠들었어” · “깼어” · “2시부터 3시 반까지 잤어”</li><li>“소변” · “묽은 대변” · “취소”</li></ul></details>
+    <label class="donebox"><input type="checkbox" data-done="s3">말로 기록이 돼요</label></details>
+
+  <details class="card step" id="s4"><summary><span class="no">4</span><span><b>홈 화면 위젯</b><small>앱을 안 열고 마지막 수유·기저귀·수면 보기</small></span></summary>
+    <svg class="pic" viewBox="0 0 340 150" role="img" aria-label="홈 화면 위젯 예시"><rect width="340" height="150" fill="#cfd8e6"/><rect x="40" y="12" width="260" height="126" rx="18" fill="#fff"/><g fill="#2f2a26" font-size="14"><text x="58" y="38">🍼 14:10 · 120ml</text><text x="58" y="60">오늘 6회 720ml · 💧5 💩2</text><text x="58" y="82">🧷 13:30 소변</text><text x="58" y="104">😴 15:20부터 자는 중</text><text x="58" y="126">12/26 15:35 기준</text></g></svg>
+    <ol><li><a href="https://play.google.com/store/apps/details?id=ch.rmy.android.http_shortcuts" target="_blank" rel="noopener"><b>HTTP Shortcuts</b></a>(무료)를 설치하고 한 번 열어 주세요.</li>
+      <li>여기로 돌아와서 <a class="btn sm" id="wimport">위젯 설정 가져오기</a></li>
+      <li>다시 돌아와서 <a class="btn sm" id="wlink" data-need>가족 코드 연결</a> <span class="muted sm">“연결했어요”가 뜨면 성공</span></li>
+      <li>홈 화면 빈 곳을 <b>길게 누르기</b> → <b>위젯</b> → <b>HTTP Shortcuts</b> → <b>Variable Widget</b> 끌어다 놓기</li>
+      <li><b>Global Variable</b>은 <b>baby_now</b>, 글자 크기는 <b>14~16</b>, <b>When clicked, run shortcut</b>은 <b>육아 앱 열기</b> → 오른쪽 위 <b>✓</b></li>
+      <li>HTTP Shortcuts 메뉴의 <b>문제 해결</b>에서 <b>배터리 사용량 최적화 제외</b>와 <b>다른 앱 위에 표시 허용</b> 켜기</li></ol>
+    <details class="more"><summary>눌렀을 때 앱 대신 Chrome이 열려요 ▾</summary><p class="sm">2번 설치가 됐는지 확인하고, 폰 <b>설정 → 애플리케이션 → 육아가이드 → 기본으로 설정</b>에서 <b>지원되는 링크 열기</b>를 켜세요.</p></details>
+    <details class="more"><summary>기록이 바로 안 바뀌어요 ▾</summary><p class="sm">약 15분마다 새로 받아요. 맨 아래 <b>“15:35 기준”</b>이 마지막으로 받은 시각이에요. 위젯을 누르면 새로고침돼요.</p></details>
+    <label class="donebox"><input type="checkbox" data-done="s4">위젯이 보여요</label></details>
+
+  <details class="card step" id="s5"><summary><span class="no">5</span><span><b>잠금화면에 올리기</b><small>선택 · 갤럭시 전용</small></span></summary>
+    <svg class="pic" viewBox="0 0 340 170" role="img" aria-label="잠금화면 예시: 시계 아래 기록 위젯과 말로 기록 버튼"><rect width="340" height="170" fill="#5b6c8f"/><g fill="#fff"><text x="170" y="52" text-anchor="middle" font-size="40" font-weight="700">15:42</text><rect x="40" y="70" width="190" height="82" rx="14" opacity=".18"/><g font-size="13"><text x="54" y="94">🍼 14:10 · 120ml</text><text x="54" y="115">오늘 6회 720ml</text><text x="54" y="136">😴 15:20부터 자는 중</text></g><rect x="242" y="70" width="58" height="82" rx="14" opacity=".18"/><text x="271" y="112" text-anchor="middle" font-size="24">🎙</text><text x="271" y="136" text-anchor="middle" font-size="9.5">말로 기록</text></g></svg>
+    <p class="note">갤럭시 폴드8에서 직접 확인하지 못한 방법이에요. 안 되면 4번 홈 화면 위젯을 쓰세요.</p>
+    <ol><li><b>Galaxy Store</b>에서 <b>Good Lock</b>을 설치하고, 그 안에서 <b>LockStar</b>를 설치해 켜기</li>
+      <li>잠금화면 빈 곳을 <b>길게 누르기</b> → 아래쪽 <b>LockStar</b> 버튼 → <b>앱 위젯</b></li>
+      <li><b>HTTP Shortcuts → Variable Widget</b>을 고르고 4번의 다섯째 줄과 똑같이 설정</li>
+      <li>말로 기록 버튼도 두려면 <b>HTTP Shortcuts → 맞춤형 위젯</b> → <b>말로 기록</b></li></ol>
+    <p class="sm muted">누르면 잠금을 풀어야 열릴 수 있어요. 잠금화면 위젯은 폰을 열지 않아도 남에게 보여요. <a href="https://www.howtogeek.com/you-can-put-any-widget-on-your-galaxy-lock-screen-with-lock-star/" target="_blank" rel="noopener">참고한 글(영문)</a></p>
+    <label class="donebox"><input type="checkbox" data-done="s5">했어요 (또는 안 할래요)</label></details>
+
+  <p class="sm muted">메뉴 이름은 폰과 앱 버전에 따라 조금 다를 수 있어요. 말소리를 글자로 바꾸는 일은 Chrome의 음성 인식이 하고, 육아 앱에는 글자만 저장돼요. <a href="./">육아 앱 열기</a></p>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), UA = navigator.userAgent, IDS = ['s1', 's2', 's3', 's4', 's5'];
+  let app = null; try { app = JSON.parse(localStorage.getItem('bg.v1')); } catch {}
+  const joined = !!(app && app.code && app.code !== 'LOCAL' && app.family && app.me);
+  const f = new URLSearchParams(location.search).get('f') || '';
+  const base = new URL('./', location.href.split(/[?#]/)[0]).href;
+
+  // 카카오톡 안의 창이나 삼성 인터넷에서 참여하면 Chrome·설치한 앱에는 이어지지 않으므로 먼저 Chrome으로 보낸다
+  const android = /Android/i.test(UA), other = /KAKAOTALK|NAVER|; wv\)|SamsungBrowser|Instagram|FBAN|FBAV/i.test(UA) || !/Chrome\//.test(UA);
+  if (!android) $('#warn').innerHTML = '<p class="note">안드로이드 폰의 Chrome에서 열어 주세요. 이 기기에서는 버튼이 동작하지 않아요.</p>';
+  else if (other) {
+    const here = location.host + location.pathname + location.search;
+    $('#warn').innerHTML = '<div class="card red"><h2>먼저 Chrome으로 여세요</h2><p class="sm">지금 창에서 참여하면 설치한 앱에 이어지지 않아요.</p><a class="btn" id="chrome">Chrome으로 열기</a><p></p></div>';
+    $('#chrome').href = `intent://${here}#Intent;scheme=https;package=com.android.chrome;end`;
+    $('#chrome').style.cssText = 'display:inline-block;text-decoration:none';
+  }
+
+  const done = new Set(JSON.parse(localStorage.getItem('bg.andguide') || '[]'));
+  const paint = () => {
+    IDS.forEach(id => { const ok = done.has(id), e = $('#' + id); e.classList.toggle('ok', ok); e.querySelector('.no').textContent = ok ? '✓' : id[1]; });
+    const n = IDS.filter(id => done.has(id)).length; $('.bar i').style.width = n * 20 + '%'; $('.bar').setAttribute('aria-valuenow', n);
+  };
+  const mark = (id, on) => { on ? done.add(id) : done.delete(id); localStorage.setItem('bg.andguide', JSON.stringify([...done])); const c = $(`[data-done=${id}]`); if (c) c.checked = on; paint(); };
+  const openNext = () => { const n = IDS.find(id => !done.has(id)); IDS.forEach(id => { $('#' + id).open = id === n; }); };
+
+  mark('s1', joined);
+  if (joined) $('#who').textContent = `“${app.me}” 이름으로 참여했어요`;
+  $('#join').href = joined ? './' : `./?${f ? 'f=' + encodeURIComponent(f) + '&' : ''}g=1`;
+  if (joined) $('#join').textContent = '육아 앱 열기';
+  if (matchMedia('(display-mode: standalone)').matches) mark('s2', true);
+  document.querySelectorAll('[data-done]').forEach(c => { c.checked = done.has(c.dataset.done); c.onchange = () => { mark(c.dataset.done, c.checked); if (c.checked) openNext(); }; });
+
+  $('#wimport').href = 'http-shortcuts://import?url=' + encodeURIComponent(base + 'widget-android.json');
+  if (joined) $('#wlink').href = `http-shortcuts://b0a1c7d2-5e1f-4c7a-9d10-000000000004?bg_code=${encodeURIComponent(app.code)}`;
+  else document.querySelectorAll('[data-need]').forEach(a => { a.removeAttribute('href'); a.style.opacity = .4; a.onclick = () => { $('#s1').open = true; $('#s1').scrollIntoView({ behavior: 'smooth' }); }; });
+
+  let ask = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('#install').hidden = false; $('#install-t').hidden = true; });
+  $('#install').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice; ask = null; $('#install').hidden = true; $('#install-t').hidden = false; if (r.outcome === 'accepted') { mark('s2', true); openNext(); } };
+
+  const want = location.hash.slice(1);
+  if (IDS.includes(want)) { $('#' + want).open = true; $('#' + want).scrollIntoView(); } else openNext();
+  paint();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@ const root = path.join(__dirname, '..');
 const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(root, 'config.js'), 'utf8'), ctx);
 const cfg = ctx.window.BG_CONFIG;
 const APP = 'https://jjackielee-9110.github.io/baby-guide/';
-const ID = { cat: 'b0a1c7d2-5e1f-4c7a-9d10-000000000001', refresh: 'b0a1c7d2-5e1f-4c7a-9d10-000000000002', open: 'b0a1c7d2-5e1f-4c7a-9d10-000000000003', link: 'b0a1c7d2-5e1f-4c7a-9d10-000000000004',
+const ID = { cat: 'b0a1c7d2-5e1f-4c7a-9d10-000000000001', refresh: 'b0a1c7d2-5e1f-4c7a-9d10-000000000002', open: 'b0a1c7d2-5e1f-4c7a-9d10-000000000003', link: 'b0a1c7d2-5e1f-4c7a-9d10-000000000004', say: 'b0a1c7d2-5e1f-4c7a-9d10-000000000005',
   vNow: 'b0a1c7d2-5e1f-4c7a-9d10-000000000011', vCode: 'b0a1c7d2-5e1f-4c7a-9d10-000000000012', vSince: 'b0a1c7d2-5e1f-4c7a-9d10-000000000013' };
 
 /* global setVariable, getVariable, response, showToast, enqueueShortcut, openUrl */
@@ -66,6 +66,10 @@ function openApp() {
   enqueueShortcut('육아 현황 새로고침');
   openUrl('__APP__');
 }
+// 음성 인식은 이 앱에 없으므로 육아 앱의 말로 기록 화면(talk.js)을 연다
+function openTalk() {
+  openUrl('__APP__?say=1');
+}
 const body = f => { const s = f.toString(); return s.slice(s.indexOf('{') + 1, s.lastIndexOf('}')).replace(/^\n/, '').replace(/^ {2}/gm, '').trimEnd().replace('__APP__', APP); };
 
 // linkCode는 함수 밖에서 실행되므로 return 대신 즉시 실행 함수로 감싼다
@@ -78,6 +82,7 @@ const out = {
       headers: [{ key: 'apikey', value: cfg.supabaseAnonKey }], requestBodyType: 'custom_text', contentType: 'application/json', bodyContent: '{"p_code":"{{bg_code}}","p_since":"{{bg_since}}"}',
       repetitionInterval: 15, excludeFromHistory: true, responseHandling: none, codeOnPrepare: iife(onPrepare), codeOnSuccess: iife(onSuccess), codeOnFailure: iife(onFailure) },
     { id: ID.open, name: '육아 앱 열기', description: '앱을 열고 위젯도 새로고침', executionType: 'scripting', codeOnPrepare: iife(openApp) },
+    { id: ID.say, name: '말로 기록', description: '육아 앱의 말로 기록 화면 열기', executionType: 'scripting', quickSettingsTileShortcut: true, codeOnPrepare: iife(openTalk) },
     { id: ID.link, name: '가족 코드 연결', description: '육아 앱 설정에서 버튼으로 실행', executionType: 'scripting', excludeFromHistory: true, launcherShortcut: false, codeOnPrepare: iife(linkCode) },
   ] }],
   variables: [

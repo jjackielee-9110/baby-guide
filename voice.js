@@ -1,8 +1,9 @@
-/* 말로 기록: iPhone 단축어(텍스트 받아쓰기) 설정 도우미 + 말 알아듣기 테스트
+/* 말로 기록 안내 카드: iPhone 단축어(텍스트 받아쓰기) 설정 도우미 + 말 알아듣기 테스트
+   안드로이드는 앱 안의 말로 기록 화면(talk.js)을 쓰므로 여는 방법만 안내
    서버 함수 quick_say(p_code, p_text, p_by, p_dry) — voicelog.sql 참고 */
 const VoiceLog = (() => {
   const EX = ['분유 120', '2시에 분유 100 먹었어', '1시간 반 잤어', '2시부터 3시 반까지 잤어', '분유 120 먹고 40분 잤어', '방금 잠들었어', '깼어', '소변', '대변 묽어', '분유 120 먹고 소변 봤어'];
-  const st = { open: false, text: '', out: '' };
+  const st = { open: false, text: '', out: '', os: /Android/i.test(navigator.userAgent) ? 'android' : 'ios' };
   const url = cfg => `${cfg.supabaseUrl}/rest/v1/rpc/quick_say`;
 
   const flow = () => `<svg viewBox="0 0 340 92" class="ql-flow" role="img" aria-label="말하면 가족 앱에 기록되는 흐름">
@@ -37,6 +38,14 @@ const VoiceLog = (() => {
       </ol>
       <p class="sm">이제 <b>“시리야, 말로 기록”</b>이라고 부른 뒤 말하면 돼요. 잠금화면 버튼·동작 버튼·뒷면 탭에 붙이는 법은 위 🔒 카드와 같아요.</p>`;
 
+  const androidSteps = `
+      <ol class="ql-steps">
+        <li>화면 오른쪽 아래 <b>🎙</b>를 누르고 말하면 끝이에요. 처음 한 번만 마이크를 <b>허용</b>하세요.</li>
+        <li>설치 안내대로 <b>말로 기록</b> 앱을 만들면 <b>“하이 빅스비, 말로 기록 열어 줘”</b>로 열고 바로 말할 수 있어요.</li>
+      </ol>
+      <p class="sm"><a href="android.html"><b>안드로이드 설치 안내 열기</b></a> <span class="muted">(빅스비로 부르기·위젯·잠금화면까지)</span></p>
+      <p class="sm muted">Chrome에서 쓰세요. 말소리를 글자로 바꾸는 일은 Chrome의 음성 인식이 하고, 앱에는 글자만 저장돼요.</p>`;
+
   function card({ code, me, cfg, h }) {
     if (!cfg.supabaseUrl || !code || code === 'LOCAL') return '';
     return `<details class="card ql" id="vl-card" ${st.open ? 'open' : ''}><summary><h2>🎙 말로 기록 <small>수유·수면·기저귀</small></h2></summary>
@@ -46,8 +55,9 @@ const VoiceLog = (() => {
       <label class="fld sm">말할 문장 <span class="muted">(키보드의 🎤로 말해도 돼요)</span><input id="vl-text" value="${h(st.text)}" placeholder="예: 2시에 분유 120 먹고 1시간 반 잤어"></label>
       <button type="button" class="btn ghost" id="vl-test">어떻게 기록되는지 보기</button>
       ${st.out ? `<pre class="ql-out">${h(st.out)}</pre>` : ''}
-      <h3 class="sm">② iPhone 단축어 만들기 <span class="muted">(한 번만)</span></h3>
-      ${steps(code, me, cfg, h)}
+      <h3 class="sm">② 폰에서 쓰기</h3>
+      <div class="seg mode">${[['ios', 'iPhone'], ['android', 'Android']].map(([k, l]) => `<label><input type="radio" name="vlos" value="${k}" ${st.os === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      ${st.os === 'android' ? androidSteps : steps(code, me, cfg, h)}
       <details class="more"><summary>이렇게 말하면 돼요 ▾</summary><ul class="sm">
         <li><b>수유:</b> “분유 120”, “30분 전에 분유 90”, “유축 80”</li>
         <li><b>잔 시간:</b> “1시간 반 잤어”(지금 깬 것으로 계산), “2시부터 3시 반까지 잤어”</li>
@@ -57,7 +67,7 @@ const VoiceLog = (() => {
         <li><b>어제 것:</b> “어제 밤 11시에 분유 100”</li>
         <li><b>되돌리기:</b> “취소” — 30분 안에 내가 말로 남긴 마지막 기록을 지워요</li></ul>
         <p class="sm muted">대변 색을 말하지 않으면 정상으로 남아요. 오전/오후를 안 붙이면 가장 최근에 지난 시각으로 봐요. 양이 빠졌거나 이미 있는 수면과 겹치는 등 애매하면 <b>아무것도 저장하지 않고</b> 이유를 알려줘요. 들은 문장은 기록과 함께 가족 DB에 저장돼요.</p></details>
-      <p class="sm muted">단축어에 가족 코드가 들어가니 가족 폰에만 만드세요. 폰이 잠겨 있으면 잠금 해제를 요구할 수 있어요.</p>
+      ${st.os === 'android' ? '' : '<p class="sm muted">단축어에 가족 코드가 들어가니 가족 폰에만 만드세요. 폰이 잠겨 있으면 잠금 해제를 요구할 수 있어요.</p>'}
     </details>`;
   }
 
@@ -71,6 +81,7 @@ const VoiceLog = (() => {
       try { await navigator.clipboard.writeText(el.textContent); toast('복사했어요'); }
       catch { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); toast('선택됐어요 — 길게 눌러 복사'); }
     });
+    c.querySelectorAll('input[name=vlos]').forEach(x => x.onchange = () => { st.os = x.value; rerender(); });
     const test = async () => {
       if (!st.text.trim()) return toast('문장을 입력하세요');
       st.out = '확인 중…'; rerender();

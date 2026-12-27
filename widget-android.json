@@ -43,6 +43,14 @@
      "codeOnPrepare": "(() => {\nenqueueShortcut('육아 현황 새로고침');\nopenUrl('https://jjackielee-9110.github.io/baby-guide/');\n})();"
     },
     {
+     "id": "b0a1c7d2-5e1f-4c7a-9d10-000000000005",
+     "name": "말로 기록",
+     "description": "육아 앱의 말로 기록 화면 열기",
+     "executionType": "scripting",
+     "quickSettingsTileShortcut": true,
+     "codeOnPrepare": "(() => {\nopenUrl('https://jjackielee-9110.github.io/baby-guide/?say=1');\n})();"
+    },
+    {
      "id": "b0a1c7d2-5e1f-4c7a-9d10-000000000004",
      "name": "가족 코드 연결",
      "description": "육아 앱 설정에서 버튼으로 실행",
