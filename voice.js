@@ -41,9 +41,9 @@ const VoiceLog = (() => {
   const androidSteps = `
       <ol class="ql-steps">
         <li>화면 오른쪽 아래 <b>🎙</b>를 누르고 말하면 끝이에요. 처음 한 번만 마이크를 <b>허용</b>하세요.</li>
-        <li>더 빨리 열려면 앱을 설치한 뒤 <b>앱 아이콘을 길게 누르기</b> → <b>말로 기록</b></li>
+        <li>설치 안내대로 <b>말로 기록</b> 앱을 만들면 <b>“하이 빅스비, 말로 기록 열어 줘”</b>로 열고 바로 말할 수 있어요.</li>
       </ol>
-      <p class="sm"><a href="android.html"><b>안드로이드 설치 안내 열기</b></a> <span class="muted">(홈 화면 버튼·위젯·잠금화면까지)</span></p>
+      <p class="sm"><a href="android.html"><b>안드로이드 설치 안내 열기</b></a> <span class="muted">(빅스비로 부르기·위젯·잠금화면까지)</span></p>
       <p class="sm muted">Chrome에서 쓰세요. 말소리를 글자로 바꾸는 일은 Chrome의 음성 인식이 하고, 앱에는 글자만 저장돼요.</p>`;
 
   function card({ code, me, cfg, h }) {

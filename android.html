@@ -31,18 +31,21 @@
     <p class="sm">기록에 표시될 이름(예: 아빠)을 넣고 <b>참여하기</b>를 누르면 이 안내로 돌아와요.</p>
     <a class="btn" id="join">참여하러 가기</a></details>
 
-  <details class="card step" id="s2"><summary><span class="no">2</span><span><b>앱으로 설치하기</b><small>위젯을 누르면 앱이 바로 열리게 돼요</small></span></summary>
+  <details class="card step" id="s2"><summary><span class="no">2</span><span><b>앱으로 설치하기</b><small>말로 기록 · 육아가이드 두 개</small></span></summary>
     <svg class="pic" viewBox="0 0 340 120" role="img" aria-label="Chrome 메뉴에서 앱 설치를 누르면 홈 화면에 아이콘이 생김"><rect width="340" height="120" fill="#cfd8e6"/><rect x="24" y="16" width="130" height="88" rx="12" fill="#fff"/><circle cx="140" cy="28" r="2"/><circle cx="140" cy="35" r="2"/><circle cx="140" cy="42" r="2"/><rect x="40" y="48" width="98" height="26" rx="8" fill="#fde8d8"/><text x="89" y="65" text-anchor="middle" font-size="12" font-weight="700" fill="#2f2a26">앱 설치</text><path d="M168 60h28m-8-7 8 7-8 7" stroke="#6b7690" stroke-width="3" fill="none"/><rect x="232" y="30" width="52" height="52" rx="14" fill="#e07a5f"/><text x="258" y="65" text-anchor="middle" font-size="26">👶</text><text x="258" y="99" text-anchor="middle" font-size="11" fill="#2f2a26">육아가이드</text></svg>
-    <button type="button" class="btn" id="install" hidden>앱 설치</button>
-    <p class="sm">설치 버튼이 안 보이면 Chrome 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → <b>설치</b>를 누르세요.</p>
+    <p class="sm">앱을 <b>두 개</b> 만들어요. <b>순서대로</b> 해 주세요. 순서가 바뀌면 첫째 앱의 설치 버튼이 안 나올 수 있어요.</p>
+    <ol><li><b>말로 기록</b> <span class="muted sm">(빅스비로 부르는 앱)</span><br><a class="btn sm" href="./say/?install=1" data-need>말로 기록 앱 만들기</a></li>
+      <li><b>육아가이드</b><br><button type="button" class="btn sm" id="install" hidden>육아가이드 설치</button> <span class="sm" id="install-t">이 화면에서 Chrome 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → <b>설치</b></span></li></ol>
     <label class="donebox"><input type="checkbox" data-done="s2">설치했어요</label></details>
 
-  <details class="card step" id="s3"><summary><span class="no">3</span><span><b>말로 기록하기</b><small>“분유 120”이라고 말하면 저장돼요</small></span></summary>
-    <svg class="pic" viewBox="0 0 340 120" role="img" aria-label="버튼을 누르고 분유 120이라고 말하면 기록됨"><rect width="340" height="120" fill="#fdf0e6"/><circle cx="54" cy="56" r="30" fill="#e07a5f"/><text x="54" y="66" text-anchor="middle" font-size="28">🎙</text><path d="M96 56h18m-6-6 6 6-6 6M214 56h18m-6-6 6 6-6 6" stroke="#9a8f84" stroke-width="2.5" fill="none"/><rect x="122" y="36" width="84" height="40" rx="14" fill="#fff"/><text x="164" y="61" text-anchor="middle" font-size="13" font-weight="700" fill="#2f2a26">“분유 120”</text><rect x="238" y="30" width="90" height="52" rx="12" fill="#fff"/><text x="283" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#3d9970">✅ 기록했어요</text><text x="283" y="70" text-anchor="middle" font-size="11" fill="#2f2a26">🍼 분유 120ml</text><text x="170" y="108" text-anchor="middle" font-size="11" fill="#8a7f74">못 알아들으면 저장하지 않고 이유를 알려줘요</text></svg>
-    <ol><li>아래 버튼을 누르고 <b>🎙</b>를 누르세요. 마이크를 쓸지 물으면 <b>허용</b>을 고르세요.<br><a class="btn sm" href="./?say=1&amp;dry=1" data-need>시험해 보기 (저장 안 함)</a></li>
-      <li>평소에는 앱 오른쪽 아래의 <b>🎙</b>를 누르고 말하면 돼요. 잘못 기록되면 <b>방금 것 취소</b>를 누르세요.</li>
-      <li><b>홈 화면에 버튼 만들기:</b> 육아가이드 아이콘을 <b>길게 누르기</b> → <b>말로 기록</b>. 이 항목을 홈 화면으로 끌어다 놓으면 따로 버튼이 생겨요.</li></ol>
-    <details class="more"><summary>옆 버튼 두 번 눌러 앱 열기 ▾</summary><p class="sm">폰 <b>설정 → 유용한 기능 → 측면 버튼 → 두 번 누르기</b>에서 <b>육아가이드</b>를 고르세요. 앱이 열리면 🎙를 누르면 돼요.</p></details>
+  <details class="card step" id="s3"><summary><span class="no">3</span><span><b>말로 기록하기</b><small>“하이 빅스비, 말로 기록 열어 줘”</small></span></summary>
+    <svg class="pic" viewBox="0 0 340 128" role="img" aria-label="하이 빅스비 말로 기록 열어 줘 라고 부르면 앱이 열려 듣고, 분유 120이라고 말하면 기록됨"><rect width="340" height="128" fill="#fdf0e6"/><rect x="10" y="30" width="96" height="58" rx="14" fill="#fff"/><g font-size="9.5" font-weight="700" fill="#2f2a26" text-anchor="middle"><text x="58" y="54">“하이 빅스비,</text><text x="58" y="72">말로 기록 열어 줘”</text></g><path d="M110 59h14m-6-6 6 6-6 6M219 59h12m-5-5 5 5-5 5" stroke="#9a8f84" stroke-width="2.5" fill="none"/><circle cx="146" cy="59" r="17" fill="#e07a5f"/><text x="146" y="65" text-anchor="middle" font-size="16">🎙</text><text x="190" y="63" text-anchor="middle" font-size="10" font-weight="700" fill="#2f2a26">“분유 120”</text><rect x="236" y="30" width="94" height="58" rx="12" fill="#fff"/><text x="283" y="55" text-anchor="middle" font-size="12" font-weight="700" fill="#3d9970">✅ 기록했어요</text><text x="283" y="74" text-anchor="middle" font-size="11" fill="#2f2a26">🍼 분유 120ml</text><text x="170" y="114" text-anchor="middle" font-size="11" fill="#8a7f74">못 알아들으면 저장하지 않고 이유를 알려줘요</text></svg>
+    <ol><li><b>빅스비:</b> <b>“하이 빅스비, 말로 기록 열어 줘”</b> → 화면이 <b>듣고 있어요</b>로 바뀌면 <b>“분유 120”</b><br><span class="muted sm">불러도 답이 없으면 폰 설정 → 유용한 기능 → 빅스비에서 <b>음성 호출</b>을 켜세요.</span></li>
+      <li><b>Gemini를 쓴다면:</b> “헤이 구글, 말로 기록 열어 줘”</li>
+      <li><b>손으로:</b> 홈 화면의 <b>말로 기록</b> 아이콘이나 육아 앱 오른쪽 아래 <b>🎙</b></li></ol>
+    <p class="sm">잘못 기록되면 <b>방금 것 취소</b>를 누르세요. 폰이 잠겨 있으면 먼저 잠금을 풀어야 할 수 있어요.</p>
+    <details class="more"><summary>옆 버튼 두 번 눌러 바로 말하기 ▾</summary><p class="sm">폰 <b>설정 → 유용한 기능 → 측면 버튼 → 두 번 누르기</b>에서 <b>말로 기록</b> 앱을 고르세요.</p></details>
+    <details class="more"><summary>빅스비가 다른 앱을 열거나 못 찾아요 ▾</summary><p class="sm">폰 <b>설정 → 모드 및 루틴 → 루틴 → ＋</b>에서 조건은 <b>수동으로 시작</b>, 동작은 <b>앱 열기 → 말로 기록</b>으로 만들고 이름을 <b>아기 기록</b>으로 저장하세요. 그다음 <b>“하이 빅스비, 아기 기록 루틴 실행해 줘”</b>라고 해 보세요.</p></details>
     <details class="more"><summary>이렇게 말하면 돼요 ▾</summary><ul class="sm"><li>“30분 전에 분유 90” · “2시에 분유 120 먹고 1시간 반 잤어”</li><li>“방금 잠들었어” · “깼어” · “2시부터 3시 반까지 잤어”</li><li>“소변” · “묽은 대변” · “취소”</li></ul></details>
     <label class="donebox"><input type="checkbox" data-done="s3">말로 기록이 돼요</label></details>
 
@@ -108,8 +111,8 @@
   else document.querySelectorAll('[data-need]').forEach(a => { a.removeAttribute('href'); a.style.opacity = .4; a.onclick = () => { $('#s1').open = true; $('#s1').scrollIntoView({ behavior: 'smooth' }); }; });
 
   let ask = null;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('#install').hidden = false; });
-  $('#install').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice; ask = null; $('#install').hidden = true; if (r.outcome === 'accepted') { mark('s2', true); openNext(); } };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('#install').hidden = false; $('#install-t').hidden = true; });
+  $('#install').onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice; ask = null; $('#install').hidden = true; $('#install-t').hidden = false; if (r.outcome === 'accepted') { mark('s2', true); openNext(); } };
 
   const want = location.hash.slice(1);
   if (IDS.includes(want)) { $('#' + want).open = true; $('#' + want).scrollIntoView(); } else openNext();

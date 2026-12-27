@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!-- "말로 기록"이라는 이름의 별도 앱(안드로이드). 빅스비·Gemini에 "말로 기록 열어 줘"라고 하거나 측면 버튼에 지정하면 열리자마자 듣는다.
+     육아 가이드보다 먼저 설치해야 한다: 바깥 앱이 먼저 있으면 Chrome이 안쪽 앱의 설치 버튼을 띄우지 않음
+     (https://web.dev/articles/building-multiple-pwas-on-the-same-domain) -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f3ee">
+<title>말로 기록</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon-mic-192.png">
+<link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<main id="view"></main>
+<dialog id="sheet"></dialog>
+<script src="../config.js"></script>
+<script>
+// 저장소는 읽기만 한다. store.js를 여기서도 쓰면 함께 열린 육아 앱의 아직 못 보낸 기록을 덮어쓸 수 있다
+const Store = { status: () => ({ pending: 0 }), sync: async () => {} };
+</script>
+<script src="../talk.js"></script>
+<script>
+(() => {
+  const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const app = () => { try { return JSON.parse(localStorage.getItem('bg.v1')) || {}; } catch { return {}; } };
+  const get = () => { const a = app(); return { cfg: window.BG_CONFIG || {}, code: a.code, me: a.me, ready: !!(a.code && a.code !== 'LOCAL' && a.me) }; };
+  const view = document.getElementById('view'), setup = new URLSearchParams(location.search).has('install');
+
+  if (!get().ready) {
+    view.innerHTML = '<section class="card"><h2>🎙 말로 기록</h2><p>먼저 가족에 참여해야 해요. 받은 설치 안내의 <b>1번</b>부터 해 주세요.</p><a class="btn" href="../android.html" style="display:inline-block;text-decoration:none">설치 안내 열기</a><p></p></section>';
+    return;
+  }
+  view.innerHTML = setup ? `<section class="card"><h2>🎙 “말로 기록” 앱 만들기</h2>
+      <ol class="ql-steps"><li><button type="button" class="btn sm" id="mic">마이크 허용하기</button> <span class="muted sm">누르고 “분유 120”이라고 말해 보세요. 저장하지 않아요.</span></li>
+      <li><button type="button" class="btn sm" id="inst" hidden>앱 설치</button> <span class="sm" id="inst-t">Chrome 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → <b>설치</b></span></li>
+      <li><a href="../android.html#s2"><b>설치 안내로 돌아가기</b></a></li></ol></section>`
+    : `<section class="card"><h2>🎙 말로 기록 <small>${h(app().me)}</small></h2><button type="button" class="btn" id="talk-fab-in">다시 말하기</button> <a class="btn ghost" href="../" style="display:inline-block;text-decoration:none">육아 앱 열기</a><p></p></section>`;
+  Talk.init({ h, get });
+
+  if (setup) {
+    let ask = null; const b = document.getElementById('inst');
+    document.getElementById('mic').onclick = () => Talk.open({ dry: true });
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; b.hidden = false; document.getElementById('inst-t').textContent = ''; });
+    b.onclick = async () => { if (!ask) return; ask.prompt(); const r = await ask.userChoice; ask = null; b.hidden = true; document.getElementById('inst-t').textContent = r.outcome === 'accepted' ? '설치했어요' : 'Chrome 오른쪽 위 ⋮ → 홈 화면에 추가 → 설치'; };
+  } else {
+    document.getElementById('talk-fab-in').onclick = () => Talk.open();
+    Talk.open({ auto: true });
+    // 이미 떠 있는 앱을 다시 불렀을 때도 바로 듣는다
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Talk.resume(); });
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

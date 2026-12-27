@@ -1,5 +1,6 @@
 /* 말로 기록 화면(안드로이드 Chrome): 마이크로 듣고 → quick_say RPC → 결과 표시
-   여는 곳: 🎙 버튼, 앱 아이콘 길게 누르기(manifest shortcuts), HTTP Shortcuts → 모두 ./?say=1
+   여는 곳: 🎙 버튼, 앱 아이콘 길게 누르기(manifest shortcuts)·HTTP Shortcuts(./?say=1),
+   빅스비·Gemini·측면 버튼으로 여는 별도 앱(say/index.html)
    ./?say=1&dry=1 은 시험(저장 안 함). 음성 인식이 없는 브라우저에서는 글자 입력(키보드 🎤)으로 대신한다 */
 const Talk = (() => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -32,9 +33,10 @@ const Talk = (() => {
     $('#tk-undo')?.addEventListener('click', () => send('취소'));
   }
 
-  function listen() {
+  // retry: 빅스비가 마이크를 놓기 전에 열리면 시작하자마자 실패할 수 있어 한 번만 다시 시도
+  function listen(retry = false) {
     if (rec) return;
-    const r = rec = new SR();
+    const r = rec = new SR(), began = Date.now();
     let text = '', final = false, error = '';
     r.lang = 'ko-KR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = e => {
@@ -46,6 +48,11 @@ const Talk = (() => {
     r.onend = () => {
       if (rec !== r) return; // 닫거나 다른 앱으로 나가서 그만둔 경우: 보내지 않는다
       rec = null;
+      if (retry && !text && ['audio-capture', 'aborted'].includes(error) && Date.now() - began < 1500) {
+        const mine = st; st.mode = '';
+        setTimeout(() => { if (st === mine && dlg.open && !document.hidden) listen(); }, 800);
+        return;
+      }
       st.text = text; st.heard = !!text; st.mode = '';
       if (text && final && !error) return send(text);
       st.out = text ? '⚠️ 끝까지 못 들었어요. 아래 글이 맞으면 기록하기를, 아니면 다시 말해 주세요.' : '⚠️ ' + (ERR[error] || ERR['no-speech']);
@@ -86,17 +93,24 @@ const Talk = (() => {
     draw(); dlg.showModal();
     if (!SR) return $('#tk-text').focus();
     if (!auto) return listen();
-    // 아이콘으로 바로 열었을 때: 마이크를 이미 허용한 폰이면 누르지 않아도 듣기 시작
+    // 바로 열었을 때: 마이크를 이미 허용한 폰이면 누르지 않아도 듣기 시작
     const mine = st;
-    try { const p = await navigator.permissions.query({ name: 'microphone' }); if (p.state === 'granted' && st === mine && dlg.open && !st.mode) listen(); } catch {}
+    try { const p = await navigator.permissions.query({ name: 'microphone' }); if (p.state === 'granted' && st === mine && dlg.open && !st.mode && !document.hidden) listen(true); } catch {}
+  }
+
+  // 다시 앞으로 나왔을 때. 아직 못 보낸 문장이 있거나 보내는 중이면 그대로 둔다
+  function resume() {
+    if (dlg.open && (st.mode || st.text)) return;
+    if (!dlg.open) return open({ auto: true });
+    dlg.addEventListener('close', () => open({ auto: true }), { once: true });
+    dlg.close();
   }
 
   function init(e) {
     env = e; dlg = document.getElementById('sheet');
     dlg.addEventListener('close', stop);
     document.addEventListener('visibilitychange', () => { if (document.hidden && rec) { stop(); st.mode = ''; draw(); } });
-    const fab = document.getElementById('talk-fab');
-    fab.onclick = () => open();
+    document.getElementById('talk-fab')?.addEventListener('click', () => open());
     const q = new URLSearchParams(location.search);
     if (q.has('say') && env.get().ready) {
       history.replaceState(null, '', location.pathname); // 새로고침 때 다시 열리지 않게
@@ -106,5 +120,5 @@ const Talk = (() => {
   // 아이폰은 단축어로 기록하므로 버튼은 안드로이드에만 보인다
   const showFab = ready => { document.getElementById('talk-fab').hidden = !(ready && isAndroid); };
 
-  return { init, showFab };
+  return { init, open, resume, showFab };
 })();
