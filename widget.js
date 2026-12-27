@@ -66,7 +66,7 @@ const WidgetCard = (() => {
         <li><b>“바로가기를 찾을 수 없음”</b>: 2번 가져오기가 안 된 거예요. 2번부터 다시 하세요.</li>
         <li><b>“가족 코드를 다시 연결해 주세요”</b>: 3번 버튼을 다시 누르세요.</li>
         <li>메뉴 이름은 폰과 앱 버전에 따라 조금 다를 수 있어요.</li></ul></details>
-      <p class="sm muted">가족 코드가 그 폰의 HTTP Shortcuts 앱에 저장되니 가족 폰에만 설치하세요. 잠금화면 위젯은 폰 기종에 따라 지원되지 않을 수 있어요.</p>
+      <p class="sm muted">가족 코드가 그 폰의 HTTP Shortcuts 앱에 저장되니 가족 폰에만 설치하세요. 갤럭시 잠금화면에 올리는 법은 <a href="android.html#s5">설치 안내</a>에 있어요.</p>
     </details>`;
   }
 

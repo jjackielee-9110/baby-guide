@@ -212,3 +212,12 @@ details.ql[open] summary h2::after { content: ''; }
 /* 위젯 안내 */
 .wg-prev { width: 100%; height: auto; margin: 6px 0 4px; border-radius: 14px; }
 .ql-steps a.btn { display: inline-block; text-decoration: none; }
+/* 말로 기록 화면 */
+#talk-fab { position: fixed; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 6; width: 58px; height: 58px; border: 0; border-radius: 50%; background: var(--accent); font-size: 26px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+#talk-fab[hidden] { display: none; }
+.talk .mic { display: block; margin: 8px auto; width: 96px; height: 96px; border: 0; border-radius: 50%; background: var(--accent); font-size: 42px; }
+.talk .mic.on { background: var(--red); animation: mic 1.2s infinite; } .talk .mic:disabled { opacity: .4; }
+@keyframes mic { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 50%, transparent); } 100% { box-shadow: 0 0 0 24px transparent; } }
+@media (prefers-reduced-motion: reduce) { .talk .mic.on { animation: none; } }
+.talk-st, .talk-ex { text-align: center; margin: 4px 0 10px; } .talk-out { font-size: 15px; }
+.talk .actions .btn { white-space: nowrap; padding-left: 12px; padding-right: 12px; }

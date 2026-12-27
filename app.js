@@ -73,6 +73,7 @@ const born = () => !!birth() && birth() <= new Date();
 
 /* ───── 렌더 ───── */
 function render() {
+  Talk.showFab(Store.remote && S().family && S().me);
   if (!S().family) return renderOnboarding();
   if (!S().me) return renderAskName();
   $('#nav').hidden = false;
@@ -803,7 +804,8 @@ function viewSettings() {
     <label class="fld" style="margin-top:12px">화면 모드 <span class="muted sm">(이 폰에만 적용)</span><select id="s-role"><option value="parent" ${role() === 'parent' ? 'selected' : ''}>부모 모드 — 전체 기능</option><option value="nanny" ${role() === 'nanny' ? 'selected' : ''}>이모님 모드 — 오늘·기록·가이드 중심, 일정 관리 숨김</option></select></label></section>
   <section class="card"><h2>가족 공유</h2>
     ${st.remote ? `<p>배우자·이모님에게 아래 링크를 보내면 같은 기록을 함께 봅니다. <b>링크를 가진 사람은 누구나 기록을 볼 수 있으니</b> 가족에게만 보내세요.</p>
-      <div class="code">${h(S().code)}</div><button class="btn" id="s-share">초대 링크 보내기</button>
+      <div class="code">${h(S().code)}</div><button class="btn" id="s-share">초대 링크 보내기</button> <button class="btn ghost" id="s-share-and">안드로이드 설치 안내 보내기</button>
+      <p class="sm muted">안드로이드 폰에는 설치 안내를 보내세요. 가족 참여부터 말로 기록·위젯까지 순서대로 할 수 있어요.</p>
       <p class="sm muted">동기화: ${st.lastError ? '⚠️ ' + h(st.lastError) : st.lastSyncOk ? fmtHM(st.lastSyncOk) + ' 완료' : '대기'} ${st.pending ? `· 전송 대기 ${st.pending}건` : ''}</p>`
       : `<p class="muted">아직 공유 DB가 연결되지 않아 <b>이 기기에만</b> 저장됩니다. 연결되면 지금 기록은 내보내기로 옮길 수 있어요.</p>`}
     <input type="hidden" id="s-link" value="${h(link)}"></section>
@@ -847,7 +849,9 @@ function renderOnboarding() {
     const me = $('#j-me').value.trim(); if (!me) return toast('내 이름을 입력하세요');
     const code = $('#j-code').value;
     if (/이모|도우미|선생님/.test(me)) localStorage.setItem('bg.role', 'nanny');
-    try { Store.setMe(me); await Store.joinFamily(code); history.replaceState(null, '', location.pathname); render(); }
+    try { Store.setMe(me); await Store.joinFamily(code);
+      if (new URLSearchParams(location.search).has('g')) return location.replace('android.html'); // 안드로이드 설치 안내에서 왔으면 안내로 돌아감
+      history.replaceState(null, '', location.pathname); render(); }
     catch (e) { toast(e.message); }
   });
 }
@@ -993,6 +997,11 @@ function afterRender() {
     if (navigator.share) { try { await navigator.share({ title: '육아 가이드 초대', text, url: link }); } catch {} }
     else { await navigator.clipboard.writeText(`${text}\n${link}`); toast('초대 링크를 복사했어요'); }
   });
+  $('#s-share-and')?.addEventListener('click', async () => {
+    const link = new URL(`android.html?f=${encodeURIComponent(S().code)}`, location.origin + location.pathname).href, text = '우리 아기 육아 앱 설치 안내예요. 안드로이드 폰의 Chrome에서 열고 1번부터 따라 하면 돼요.';
+    if (navigator.share) { try { await navigator.share({ title: '육아 가이드 설치 안내', text, url: link }); } catch {} }
+    else { await navigator.clipboard.writeText(`${text}\n${link}`); toast('설치 안내 링크를 복사했어요'); }
+  });
   $('#s-export')?.addEventListener('click', () => {
     const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `baby-log-${ymd(new Date())}.json`; a.click();
@@ -1013,6 +1022,7 @@ setInterval(() => { if (!document.hidden) Store.sync(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
 
 render();
+Talk.init({ h, get: () => ({ cfg: window.BG_CONFIG || {}, code: S().code, me: S().me, ready: Store.remote && !!S().family && !!S().me }) });
 Store.sync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
