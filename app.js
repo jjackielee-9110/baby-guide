@@ -122,7 +122,7 @@ const PREBIRTH = [
 function windowItems() {
   const b = base(); if (!b) return [];
   const all = [
-    ...VACCINES.map(v => ({ ...v, kind: 'vax', conf: 90 })),
+    ...VACCINES.map(v => ({ ...v, kind: 'vax' })),
     ...CHECKUPS.map(c => ({ ...c, kind: 'check', conf: 95 })),
     ...MILESTONE_TASKS.map(t => ({ ...t, kind: 'task' })),
   ];
@@ -132,9 +132,9 @@ function windowItems() {
     const it = { ...it0, start: addAge(b, it0.w[0]), end: addAge(b, it0.w[1]), done: S().tasks[it0.key] };
     if (!it.group) { out.push(it); continue; }
     let g = groups[it.group];
-    if (!g) { g = groups[it.group] = { key: 'grp-' + it.group, kind: 'vax', name: GN[it.group], members: [], start: it.start, end: it.end, conf: 90 }; out.push(g); }
+    if (!g) { g = groups[it.group] = { key: 'grp-' + it.group, kind: 'vax', name: GN[it.group], members: [], start: it.start, end: it.end }; out.push(g); }
     g.members.push(it);
-    if (it.end > g.end) g.end = it.end;
+    if (!it.optional && it.end < g.end) g.end = it.end; // 묶음 마감은 가장 이른 접종 기준
   }
   for (const g of Object.values(groups)) {
     const req = g.members.filter(m => !m.optional);
@@ -219,8 +219,8 @@ function schedRow(it) {
   else badge = `<span class="pill gray">D-${dd}</span>`;
   const icon = { vax: '💉', check: '🩺', task: '📌' }[it.kind];
   const range = +it.start === +it.end ? fmtYMD(it.start) : `${fmtYMD(it.start)} ~ ${fmtYMD(it.end)}`;
-  const srcs = it.kind === 'vax' ? ['nip', 'ddm'] : it.kind === 'check' ? ['checkup'] : (it.src || []);
-  const conf = it.kind === 'vax' ? `<span class="conf">[확인필요] 90% · ${h(VAX_NOTE)}</span>` : it.conf && it.conf < 95 ? `<span class="conf">확신도 ${it.conf}%</span>` : '';
+  const srcs = it.kind === 'vax' ? (it.src || ['nip', 'nipGuide']) : it.kind === 'check' ? ['checkup'] : (it.src || []);
+  const conf = it.kind === 'vax' ? `<span class="conf">${h(VAX_NOTE)}</span>` : it.conf && it.conf < 95 ? `<span class="conf">확신도 ${it.conf}%</span>` : '';
   return `<details class="sched ${it.done ? 'done' : ''}" id="s-${it.key}"><summary><input type="checkbox" ${it.keys ? `data-tasks="${it.keys}"` : `data-task="${it.key}"`} ${it.done ? 'checked' : ''}>
       <span class="grow">${icon} ${h(it.name)}<br><span class="muted sm">${range}</span></span>${badge}</summary>
     <div class="det">${it.note ? `<p class="pre">${h(it.note)}</p>` : ''}${conf}
@@ -605,7 +605,7 @@ const DISCHARGE = [
   { key: 'dc-feed', name: '조리원에서 마지막 1~2일 수유량·간격 기록 받아오기 (분유 종류·1회량)' },
   { key: 'dc-formula', name: '같은 분유·젖병·젖꼭지 단계 집에 준비' },
   { key: 'dc-bath', name: '퇴소 전 목욕 한 번 직접 해보기 (선생님 옆에서)' },
-  { key: 'dc-vax', name: 'B형간염 2차·BCG 접종 여부, 영유아검진 1차(14~35일) 일정 확인' },
+  { key: 'dc-vax', name: 'BCG(4주 이내) 접종 여부, 1개월 B형간염(6가 계획이면 생략), 영유아검진 1차(14~35일) 일정 확인' },
   { key: 'dc-carseat', name: '카시트 장착 확인 (뒤보기, 패딩 벗기고)' },
   { key: 'dc-crib', name: '집 아기 침대: 평평·단단·빈 침대 / 실내 온도·가습 확인' },
   { key: 'dc-nanny', name: '이모님 첫 출근 전: 앱 초대, 수유·수면 루틴·안전 수면 원칙 공유' },
