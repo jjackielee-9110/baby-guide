@@ -82,9 +82,11 @@ function render() {
   renderHeader();
   const v = { today: viewToday, log: viewLog, sched: viewSchedule, guide: viewGuide, settings: viewSettings }[tab] || viewToday;
   const open = new Set([...document.querySelectorAll('#view details[open]')].map(d => d.id).filter(Boolean));
+  const top = $('#view').scrollTop;
   $('#view').innerHTML = v();
   open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
   afterRender();
+  if ($('#view').scrollTop !== top) $('#view').scrollTop = top; // 30초마다 다시 그려도 보던 자리 유지
 }
 
 function renderHeader() {
@@ -950,7 +952,7 @@ function afterRender() {
   v.querySelectorAll('input[name=lm]').forEach(r => r.onchange = () => { logMode = r.value; localStorage.setItem('bg.logmode', logMode); render(); });
   v.querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { localStorage.setItem('bg.pn', b.dataset.pn); render(); });
   v.querySelectorAll('[data-psh]').forEach(b => b.onclick = () => { localStorage.setItem('bg.psh', b.dataset.psh); render(); });
-  v.querySelectorAll('[data-pday]').forEach(g => g.onclick = () => { logDay = g.dataset.pday; logMode = 'log'; localStorage.setItem('bg.logmode', 'log'); render(); window.scrollTo(0, 0); });
+  v.querySelectorAll('[data-pday]').forEach(g => g.onclick = () => { logDay = g.dataset.pday; logMode = 'log'; localStorage.setItem('bg.logmode', 'log'); render(); toTop(); });
   $('#p-copy')?.addEventListener('click', async () => { const n = +(localStorage.getItem('bg.pn') || 7); const R = LogKit.rangePattern(Store.events(), ymd(new Date()), n, { startHour: +(localStorage.getItem('bg.psh') || 0) }); const t = `[${fam().baby_name || '아기'} 최근 ${n}일 정리]\n` + patternLines(R).map(x => '• ' + x).join('\n'); try { await navigator.clipboard.writeText(t); toast('복사했어요'); } catch { toast('복사 실패'); } });
   $('#imp-text')?.addEventListener('click', openTextImport);
   $('#imp-photo')?.addEventListener('click', () => { if (!localStorage.getItem('bg.akey')) { toast('설정에서 Claude API 키를 먼저 넣어주세요'); return setTab('settings'); } $('#imp-file').click(); });
@@ -977,7 +979,7 @@ function afterRender() {
   if (fb) fb.onchange = () => { localStorage.setItem('bg.bed', fb.value); render(); };
   $('#fshuffle')?.addEventListener('click', ev => { ev.preventDefault(); localStorage.setItem('bg.shuffle', (+localStorage.getItem('bg.shuffle') || 0) + 1); render(); });
   $('#s-sex')?.addEventListener('change', ev => { localStorage.setItem('bg.sex', ev.target.value); toast('저장했어요'); });
-  v.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { monthSel = +b.dataset.msel; render(); window.scrollTo(0, 0); });
+  v.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { monthSel = +b.dataset.msel; render(); toTop(); });
   v.querySelectorAll('input[name=gm]').forEach(r => r.onchange = () => { guideMode = r.value; window.__openRed = false; window.__openGuide = null; render(); });
   v.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { schedFilter = b.dataset.sf; render(); });
   v.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { guideCat = b.dataset.gc; render(); });
@@ -1009,10 +1011,15 @@ function afterRender() {
   $('#s-leave')?.addEventListener('click', () => { if (confirm('이 기기에서 가족 연결을 해제할까요? (공유 DB의 기록은 남아 있어요)')) { Store.leave(); render(); } });
 }
 
-function setTab(t) { tab = t; localStorage.setItem('bg.tab', t); render(); window.scrollTo(0, 0); window.__openRed = false; }
+const toTop = () => { $('#view').scrollTop = 0; };
+function setTab(t) { tab = t; localStorage.setItem('bg.tab', t); render(); toTop(); window.__openRed = false; }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { window.__openGuide = null; setTab(b.dataset.tab); });
 
 const typing = () => { const a = document.activeElement; return a && ((a.tagName === 'INPUT' && !['checkbox', 'radio'].includes(a.type)) || a.tagName === 'SELECT'); };
+// iOS가 키보드 때문에 밀어 올린 화면을 닫은 뒤 되돌리지 않으면 직접 되돌린다
+const unshift = () => setTimeout(() => { if (!typing() && (window.visualViewport?.scale ?? 1) === 1 && document.activeElement?.tagName !== 'TEXTAREA' && (window.scrollY || window.visualViewport?.offsetTop)) window.scrollTo(0, 0); }, 150);
+document.addEventListener('focusout', unshift);
+window.visualViewport?.addEventListener('resize', unshift);
 Store.on(() => { if (!$('#sheet').open && !typing()) render(); else renderHeader(); });
 $('#sheet').addEventListener('close', () => render());
 
