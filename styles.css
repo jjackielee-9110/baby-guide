@@ -15,6 +15,15 @@ header#hdr { position: sticky; top: 0; z-index: 5; display: flex; justify-conten
 .hname { font-weight: 800; font-size: 20px; }
 .hsub { color: var(--muted); font-size: 13px; }
 main { max-width: 640px; margin: 0 auto; padding: 12px; }
+/* 본 앱 화면 틀: 페이지가 아니라 가운데 #view만 스크롤한다.
+   iOS는 키보드를 닫은 뒤 position: fixed 요소를 밀린 채 둘 때가 있어(WebKit 297779) 메뉴를 fixed로 두지 않는다 */
+body.shell { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 0; overflow: hidden; }
+/* iPhone 홈 화면 앱에서는 vh만 아래 안전 영역까지 포함한다(WebKit 254868) */
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { body.shell { height: 100vh; } } }
+.shell header#hdr { position: relative; flex: none; }
+.shell main { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 12px max(12px, calc((100% - 616px) / 2)); overflow-y: auto; overscroll-behavior-y: contain; }
+.shell nav#nav { position: relative; flex: none; }
+.shell #talk-fab, .shell #toast { position: absolute; }
 nav#nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 6; }
 nav#nav button { flex: 1; border: 0; background: none; color: var(--muted); font-size: 11px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 nav#nav button span { font-size: 21px; filter: grayscale(1); opacity: .7; }
