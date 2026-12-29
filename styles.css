@@ -17,9 +17,11 @@ header#hdr { position: sticky; top: 0; z-index: 5; display: flex; justify-conten
 main { max-width: 640px; margin: 0 auto; padding: 12px; }
 /* 본 앱 화면 틀: 페이지가 아니라 가운데 #view만 스크롤한다.
    iOS는 키보드를 닫은 뒤 position: fixed 요소를 밀린 채 둘 때가 있어(WebKit 297779) 메뉴를 fixed로 두지 않는다 */
-body.shell { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 0; overflow: hidden; }
-/* iPhone 홈 화면 앱에서는 vh만 아래 안전 영역까지 포함한다(WebKit 254868) */
-@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { body.shell { height: 100vh; } } }
+body.shell { position: relative; display: flex; flex-direction: column; height: var(--app-h, 100%); padding-bottom: 0; overflow: hidden; }
+/* 높이에 vh를 쓰지 않는다: iPhone 홈 화면 앱의 100vh는 상태 표시줄까지 포함해 메뉴가 그만큼 화면 아래로 내려간다.
+   --app-h는 app.js가 실제 표시 영역(#fit)을 재서 넣는다 */
+html:has(body.shell) { height: 100%; }
+#fit { position: fixed; top: 0; bottom: 0; left: 0; width: 0; visibility: hidden; pointer-events: none; }
 .shell header#hdr { position: relative; flex: none; }
 .shell main { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 12px max(12px, calc((100% - 616px) / 2)); overflow-y: auto; overscroll-behavior-y: contain; }
 .shell nav#nav { position: relative; flex: none; }

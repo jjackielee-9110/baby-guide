@@ -1017,7 +1017,15 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { window
 
 const typing = () => { const a = document.activeElement; return a && ((a.tagName === 'INPUT' && !['checkbox', 'radio'].includes(a.type)) || a.tagName === 'SELECT'); };
 // iOS가 키보드 때문에 밀어 올린 화면을 닫은 뒤 되돌리지 않으면 직접 되돌린다
-const unshift = () => setTimeout(() => { if (!typing() && (window.visualViewport?.scale ?? 1) === 1 && document.activeElement?.tagName !== 'TEXTAREA' && (window.scrollY || window.visualViewport?.offsetTop)) window.scrollTo(0, 0); }, 150);
+const keyboardUp = () => typing() || document.activeElement?.tagName === 'TEXTAREA';
+const fit = () => { const px = $('#fit').getBoundingClientRect().height; if (px && !keyboardUp()) document.documentElement.style.setProperty('--app-h', px + 'px'); };
+const unshift = () => setTimeout(() => {
+  if (keyboardUp() || (window.visualViewport?.scale ?? 1) !== 1) return;
+  if (window.scrollY || window.visualViewport?.offsetTop) window.scrollTo(0, 0);
+  fit();
+}, 150);
+fit();
+new ResizeObserver(fit).observe($('#fit'));
 document.addEventListener('focusout', unshift);
 window.visualViewport?.addEventListener('resize', unshift);
 Store.on(() => { if (!$('#sheet').open && !typing()) render(); else renderHeader(); });
