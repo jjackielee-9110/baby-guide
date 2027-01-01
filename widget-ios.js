@@ -3,6 +3,9 @@
 // 읽기만 합니다(list_changes RPC). 가족 코드가 들어 있으니 가족 폰에만 붙여넣으세요.
 const SET = /*SET*/{ url: '', key: '', code: '', tap: '' }/*END*/;
 
+// 잠금화면 두 칸 쓰기: 위젯 설정의 Parameter 칸에 "수유" 또는 "기저귀"를 적으면 그 내용만 크게 보여준다(비우면 한 칸 요약)
+const PART = (p => /수유/.test(p) ? 'feed' : /기저귀|수면/.test(p) ? 'care' : '')(String(args.widgetParameter || '').normalize('NFC'));
+
 const FEED = ['formula', 'breast', 'pumped'];
 const ICON = { formula: '🍼', breast: '🤱', pumped: '🥛', sleep: '😴', diaper: '🧷', bath: '🛁', nail: '✂️', temp: '🌡️', med: '💊', growth: '📏', memo: '📝' };
 const NAME = { bath: '목욕', nail: '손톱', memo: '메모', growth: '성장', med: '약' };
@@ -126,6 +129,16 @@ function lockRect(w, s, r) {
   text(w, `😴 ${sleepLine(s)}`, Font.mediumSystemFont(12));
   text(w, stamp(r), Font.systemFont(9), null, { opacity: 0.7 });
 }
+function lockBig(w, s, r, part) {
+  if (part === 'feed') {
+    text(w, s.feed ? `🍼 ${when(s.feed.t)}` : '🍼 기록 없음', Font.boldSystemFont(24), null, { min: 0.5 });
+    text(w, s.feed ? `${amount(s.feed)} · ${totalLine(s, r.at)}` : totalLine(s, r.at), Font.semiboldSystemFont(13), null, { min: 0.6 });
+  } else {
+    text(w, s.diaper ? diaperLine(s) : '🧷 기록 없음', Font.boldSystemFont(21), null, { min: 0.5 });
+    text(w, `😴 ${sleepLine(s)}`, Font.semiboldSystemFont(14), null, { min: 0.6 });
+  }
+  text(w, `${part === 'care' && !r.offline ? `오늘 💧${s.pee} 💩${s.poo} · ` : ''}${stamp(r)}`, Font.systemFont(10), null, { opacity: 0.8 });
+}
 function lockCircle(w, s, r) {
   w.addAccessoryWidgetBackground = true;
   const line = (str, font) => { const row = w.addStack(); row.addSpacer(null); text(row, str, font, null, { min: 0.5 }); row.addSpacer(null); };
@@ -181,7 +194,7 @@ function build(r, family) {
   const s = summarize(r.events, r.at);
   if (family === 'accessoryInline') text(w, `${r.offline ? '⚠️' : '🍼'} ${feedLine(s)}`, Font.systemFont(12));
   else if (family === 'accessoryCircular') lockCircle(w, s, r);
-  else if (family === 'accessoryRectangular') lockRect(w, s, r);
+  else if (family === 'accessoryRectangular') PART ? lockBig(w, s, r, PART) : lockRect(w, s, r);
   else home(w, s, r, family);
   return w;
 }
