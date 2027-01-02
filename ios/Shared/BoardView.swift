@@ -33,8 +33,9 @@ struct BoardView: View {
     private func stat(_ title: String, _ at: Date?, _ sub: String, _ id: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary).minimumScaleFactor(1)
-            // 흐르는 시간 글자는 iOS가 폭을 넉넉히 잡아 글씨가 작아지므로 크기를 고정한다
-            Group { if let at { Text(at, style: .relative).fixedSize() } else { Text("-") } }
+            // 잠금화면에서는 흐르는 시간 글자가 폭을 끝없이 차지한다. fixedSize를 쓰면 나머지가 화면 밖으로 밀리고,
+            // minimumScaleFactor를 쓰면 글씨가 작아진다. 칸 너비 안에서 크기를 그대로 둔다.
+            Group { if let at { Text(at, style: .relative).multilineTextAlignment(.leading) } else { Text("-") } }
                 .font(.system(size: 17, weight: .bold)).monospacedDigit().minimumScaleFactor(1)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             Text(at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB"))) + (sub == "부터" ? sub : sub.isEmpty ? "" : " · " + sub) } ?? "기록 없음")

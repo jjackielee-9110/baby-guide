@@ -16,6 +16,8 @@ final class LockScreenTests: XCTestCase {
         guard b.waitForExistence(timeout: 60) else {
             shot("x-missing"); XCTFail("\(label) 버튼이 잠금화면에 없음"); print("TREE", board.debugDescription); return
         }
+        let w = board.windows.firstMatch.frame.width
+        XCTAssertTrue(b.frame.width > 30 && b.frame.minX >= 0 && b.frame.maxX <= w, "\(label) 버튼이 화면 밖에 있음: \(b.frame)")
         b.tap(); sleep(6)   // 클라우드 시뮬레이터는 느려서 화면이 바뀔 때까지 기다린다
     }
 
