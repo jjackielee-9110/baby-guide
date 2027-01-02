@@ -112,7 +112,8 @@ actor Engine {
 
     func start() async throws {
         try request()
-        await sync()
+        // 띄우자마자 같은 내용으로 또 고치면 그리기가 겹치므로, 서버에서 받을 것이 있을 때만 고친다
+        if server != nil { await sync() } else { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
     func stop() async {
         for a in Activity<BabyAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }

@@ -51,8 +51,7 @@ jobs:
           xcrun simctl list devices booted
           xcrun simctl spawn "$DEV" log show --last 8m --style compact --predicate 'process BEGINSWITH "BabyLock" OR eventMessage CONTAINS[c] "babylock"' > /tmp/sim.log || true
           wc -l /tmp/sim.log
-          echo "== 위젯/현황판"; grep -iE "chronod|liveactivit|BabyLockWidget|ActivityKit" /tmp/sim.log | grep -ivE "installd|runningboard" | cut -c1-420 | head -160
-          echo "== 오류"; grep -E " (E|F)  " /tmp/sim.log | cut -c1-420 | head -60
+          echo "== 위젯/현황판"; sed 's/io.github.jjackielee-9110.babylock/APP/g' /tmp/sim.log | sed -n '/Starting activity/,$p' | grep -E "chrono:|BabyLockWidget|activitykit|WidgetRenderer|ReportCrash" | grep -vE "runningboard|stateCapture|keepalive|preferences|xpc:conn|outputClient" | cut -c12-330 | head -170
   device:
     runs-on: macos-26-intel
     timeout-minutes: 30

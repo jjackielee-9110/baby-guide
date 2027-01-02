@@ -20,6 +20,7 @@ struct BoardView: View {
                 stat(b.sleeping ? "😴 자는 중" : "☀️ 깬 지", b.sleepAt, b.sleepAt == nil ? "" : "부터", "sleep")
                 stat("🚼 기저귀", b.diaperAt, b.diaperText, "diaper")
             }
+            .fixedSize(horizontal: false, vertical: true)   // 높이가 모자라 글씨가 줄어드는 것을 막는다
             HStack(spacing: 6) { buttons }.frame(height: 46)
             footer
         }
@@ -31,15 +32,15 @@ struct BoardView: View {
 
     private func stat(_ title: String, _ at: Date?, _ sub: String, _ id: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 11)).foregroundStyle(.secondary).minimumScaleFactor(1)
             // 흐르는 시간 글자는 iOS가 폭을 넉넉히 잡아 글씨가 작아지므로 크기를 고정한다
             Group { if let at { Text(at, style: .relative).fixedSize() } else { Text("-") } }
                 .font(.system(size: 17, weight: .bold)).monospacedDigit().minimumScaleFactor(1)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            Text(at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB"))) + (sub == "부터" ? sub : sub.isEmpty ? "" : " · " + sub) } ?? "기록 없음")
+            Text(at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB"))) + (sub == "부터" ? sub : sub.isEmpty ? "" : " · " + sub) } ?? "기록 없음")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
-        .lineLimit(1).minimumScaleFactor(0.6)
+        .lineLimit(1).minimumScaleFactor(0.75)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("stat-\(id)")
@@ -97,7 +98,7 @@ struct BoardView: View {
         if b.pending > 0 { p.append("⚠️ 못 보낸 기록 \(b.pending)개") }
         if !b.notice.isEmpty { p.append(b.notice) }
         else { p.append("오늘 \(b.feeds)회" + (b.ml > 0 ? " \(b.ml)ml" : "")) }
-        if !b.practice, let s = b.syncedAt { p.append(s.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB"))) + " 기준") }
+        if !b.practice, let s = b.syncedAt { p.append(s.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB"))) + " 기준") }
         return p.joined(separator: " · ")
     }
 }
