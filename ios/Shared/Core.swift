@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking   // 리눅스에서 시험할 때만 쓰인다
+#endif
 
 // 화면과 상관없는 부분: 기록 모양, 서버 통신, 요약 계산. Tests/main.swift가 이 파일만 따로 시험한다.
 

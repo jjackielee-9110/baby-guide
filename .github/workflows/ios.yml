@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    runs-on: macos-26
-    timeout-minutes: 40
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: 기록·서버 통신 시험 (시험용 서버)
@@ -15,6 +15,11 @@ jobs:
           python3 ios/Tests/mock_server.py 8123 &
           swiftc ios/Shared/Core.swift ios/Tests/main.swift -o /tmp/t
           TZ=Asia/Seoul /tmp/t http://127.0.0.1:8123
+  lockscreen:
+    runs-on: macos-26-intel   # arm64 Mac은 GitHub 물량 부족으로 배정이 안 될 때가 있다
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
       - name: 빌드와 잠금화면 시험 (연습 모드)
         run: |
           set -o pipefail
