@@ -25,6 +25,8 @@ jobs:
           set -o pipefail
           DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']][-1])")
           echo "DEV=$DEV" >> "$GITHUB_ENV"
+          # 먼저 켜 두면 시험이 끝나도 꺼지지 않아 로그를 읽을 수 있다
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
           xcodebuild test -project ios/BabyLock.xcodeproj -scheme BabyLock -destination "id=$DEV" -resultBundlePath /tmp/r.xcresult -testLanguage ko -testRegion KR 2>&1 | grep -E "error:|Test Case|\*\*|TREE|label:|identifier:" | head -300
       - name: 화면 꺼내기 (연습 모드 화면만 있음)
         if: always()
@@ -42,4 +44,8 @@ jobs:
         run: |
           find ~/Library/Developer/Xcode/DerivedData -name "BabyLock.app" -maxdepth 6 | head -1 | while read -r a; do find "$a" | head -40; plutil -p "$a/PlugIns/BabyLockWidget.appex/Info.plist"; done
           ls -t ~/Library/Logs/DiagnosticReports | head; for f in $(ls ~/Library/Logs/DiagnosticReports/BabyLock* 2>/dev/null | head -2); do head -c 6000 "$f"; done
-          xcrun simctl spawn "$DEV" log show --last 12m --style compact --predicate '(eventMessage CONTAINS[c] "babylock" OR process BEGINSWITH "BabyLock") AND (process IN {"BabyLockWidget","chronod","liveactivitiesd","SpringBoard"}) AND (messageType == error OR messageType == fault OR process IN {"liveactivitiesd","chronod"})' | cut -c1-600 | head -150
+          xcrun simctl list devices booted
+          xcrun simctl spawn "$DEV" log show --last 8m --style compact --predicate 'process BEGINSWITH "BabyLock" OR eventMessage CONTAINS[c] "babylock"' > /tmp/sim.log || true
+          wc -l /tmp/sim.log
+          echo "== 위젯/현황판"; grep -iE "chronod|liveactivit|BabyLockWidget|ActivityKit" /tmp/sim.log | grep -ivE "installd|runningboard" | cut -c1-420 | head -160
+          echo "== 오류"; grep -E " (E|F)  " /tmp/sim.log | cut -c1-420 | head -60
