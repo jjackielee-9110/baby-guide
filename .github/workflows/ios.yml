@@ -1,0 +1,28 @@
+name: iPhone 앱 확인
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: 기록·서버 통신 시험 (시험용 서버)
+        run: |
+          python3 ios/Tests/mock_server.py 8123 &
+          swiftc ios/Shared/Core.swift ios/Tests/main.swift -o /tmp/t
+          TZ=Asia/Seoul /tmp/t http://127.0.0.1:8123
+      - name: 빌드와 잠금화면 시험 (연습 모드)
+        run: |
+          set -o pipefail
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']][-1])")
+          xcodebuild test -project ios/BabyLock.xcodeproj -scheme BabyLock -destination "id=$DEV" -resultBundlePath /tmp/r.xcresult -testLanguage ko -testRegion KR CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error|warning: |Test |\*\*|XCTAssert" | head -150
+      - name: 화면 꺼내기
+        if: always()
+        run: xcrun xcresulttool export attachments --path /tmp/r.xcresult --output-path /tmp/shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: /tmp/shots, if-no-files-found: ignore }
