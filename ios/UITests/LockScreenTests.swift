@@ -29,7 +29,8 @@ final class LockScreenTests: XCTestCase {
         let started = app.buttons["현황판 새로 띄우기"].waitForExistence(timeout: 15)
         shot("1b-started")
         XCTAssertTrue(started, "현황판이 뜨지 않음: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
-        lock(); shot("2-lock")
+        XCUIDevice.shared.press(.home); sleep(5); shot("1c-home")
+        lock(); _ = board.buttons["소변"].firstMatch.waitForExistence(timeout: 60); shot("2-lock")
         for l in ["허용", "Allow"] where board.buttons[l].exists { board.buttons[l].tap(); sleep(1) }
         tap("소변"); shot("3-pee")
         tap("모유"); shot("4-breast-menu"); tap("오른쪽")
