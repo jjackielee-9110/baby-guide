@@ -13,14 +13,22 @@ final class LockScreenTests: XCTestCase {
     }
     private func tap(_ label: String) {
         let b = board.buttons[label].firstMatch
-        XCTAssertTrue(b.waitForExistence(timeout: 10), "\(label) 버튼이 잠금화면에 없음"); b.tap(); sleep(2)
+        guard b.waitForExistence(timeout: 10) else {
+            shot("x-missing"); XCTFail("\(label) 버튼이 잠금화면에 없음"); print("TREE", board.debugDescription); return
+        }
+        b.tap(); sleep(2)
     }
+
+    override func setUp() { continueAfterFailure = false }
 
     func testLogFromLockScreen() {
         let app = XCUIApplication(); app.launch()
         XCTAssertTrue(app.buttons["잠금화면에 띄우기"].waitForExistence(timeout: 15))
         shot("1-app")
-        app.buttons["잠금화면에 띄우기"].tap(); sleep(2)
+        app.buttons["잠금화면에 띄우기"].tap()
+        let started = app.buttons["현황판 새로 띄우기"].waitForExistence(timeout: 15)
+        shot("1b-started")
+        XCTAssertTrue(started, "현황판이 뜨지 않음: \(app.alerts.staticTexts.allElementsBoundByIndex.map(\.label))")
         lock(); shot("2-lock")
         for l in ["허용", "Allow"] where board.buttons[l].exists { board.buttons[l].tap(); sleep(1) }
         tap("소변"); shot("3-pee")
