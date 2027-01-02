@@ -13,16 +13,16 @@ final class LockScreenTests: XCTestCase {
     }
     private func tap(_ label: String) {
         let b = board.buttons[label].firstMatch
-        guard b.waitForExistence(timeout: 10) else {
+        guard b.waitForExistence(timeout: 60) else {
             shot("x-missing"); XCTFail("\(label) 버튼이 잠금화면에 없음"); print("TREE", board.debugDescription); return
         }
-        b.tap(); sleep(2)
+        b.tap(); sleep(6)   // 클라우드 시뮬레이터는 느려서 화면이 바뀔 때까지 기다린다
     }
 
     override func setUp() { continueAfterFailure = false }
 
     func testLogFromLockScreen() {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["-demo"]; app.launch()
         XCTAssertTrue(app.buttons["잠금화면에 띄우기"].waitForExistence(timeout: 15))
         shot("1-app")
         app.buttons["잠금화면에 띄우기"].tap()
@@ -38,9 +38,9 @@ final class LockScreenTests: XCTestCase {
         tap("수유 끝")
         tap("분유"); tap("80ml"); tap("깼어요"); shot("6-done")
         tap("방금 기록 취소"); shot("7-undo")
-        XCTAssertTrue(board.buttons["깼어요"].waitForExistence(timeout: 5), "취소하면 다시 자는 중이어야 함")
+        XCTAssertTrue(board.buttons["깼어요"].waitForExistence(timeout: 60), "취소하면 다시 자는 중이어야 함")
         app.activate()
-        XCTAssertTrue(app.buttons["깼어요"].waitForExistence(timeout: 10), "앱에도 같은 상태가 보여야 함")
+        XCTAssertTrue(app.buttons["깼어요"].waitForExistence(timeout: 30), "앱에도 같은 상태가 보여야 함")
         shot("8-app-after")
     }
 }

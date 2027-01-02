@@ -92,6 +92,20 @@ actor Engine {
     }
     func set(amounts: [Int]) async { book.amounts = amounts; await publish(renewAfter: nil) }
 
+    #if DEBUG
+    /// 시뮬레이터 시험용 예시 기록. 설치용(Release) 앱에는 들어가지 않는다.
+    func demo(now: Date = Date()) {
+        func at(_ m: Double) -> String { PGDate.format(now.addingTimeInterval(-m * 60)) }
+        func ev(_ id: String, _ type: String, _ d: [String: JSONValue], _ s: Double, _ e: Double?) -> BabyEvent {
+            BabyEvent(id: id, type: type, data: d, t: at(s), t_end: e.map(at), by_name: "예시", deleted: false, updated_at: nil)
+        }
+        book = Book()
+        book.family.birth_date = String(at(216 * 1440).prefix(10))
+        for e in [ev("a", "breast", ["side": .string("R")], 139, 121), ev("b", "sleep", [:], 190, 64), ev("c", "diaper", ["kind": .string("poo")], 95, nil)] { book.events[e.id] = e }
+        save()
+    }
+    #endif
+
     // MARK: 잠금화면 현황판
 
     var isOn: Bool { Activity<BabyAttributes>.activities.contains { $0.activityState == .active || $0.activityState == .stale } }

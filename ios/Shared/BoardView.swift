@@ -18,7 +18,7 @@ struct BoardView: View {
                 .frame(width: 50)
                 stat(b.feeding ? "🤱 수유 중" : "🍼 수유", b.feedAt, b.feedText, "feed")
                 stat(b.sleeping ? "😴 자는 중" : "☀️ 깬 지", b.sleepAt, b.sleepAt == nil ? "" : "부터", "sleep")
-                stat("🧷 기저귀", b.diaperAt, b.diaperText, "diaper")
+                stat("🚼 기저귀", b.diaperAt, b.diaperText, "diaper")
             }
             HStack(spacing: 6) { buttons }.frame(height: 46)
             footer
@@ -32,8 +32,10 @@ struct BoardView: View {
     private func stat(_ title: String, _ at: Date?, _ sub: String, _ id: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
-            Group { if let at { Text(at, style: .relative) } else { Text("-") } }
-                .font(.system(size: 16, weight: .bold)).monospacedDigit()
+            // 흐르는 시간 글자는 iOS가 폭을 넉넉히 잡아 글씨가 작아지므로 크기를 고정한다
+            Group { if let at { Text(at, style: .relative).fixedSize() } else { Text("-") } }
+                .font(.system(size: 17, weight: .bold)).monospacedDigit().minimumScaleFactor(1)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             Text(at.map { $0.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB"))) + (sub == "부터" ? sub : sub.isEmpty ? "" : " · " + sub) } ?? "기록 없음")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }

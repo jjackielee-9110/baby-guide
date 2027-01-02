@@ -80,7 +80,12 @@ struct HomeView: View {
             .navigationTitle("육아 현황판").navigationBarTitleDisplayMode(.inline)
             .disabled(busy)
             .alert("확인해 주세요", isPresented: .init(get: { !error.isEmpty }, set: { if !$0 { error = "" } })) {} message: { Text(error) }
-            .task { await load(first: true) }
+            .task {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-demo") { await Engine.shared.demo() }
+                #endif
+                await load(first: true)
+            }
             .onReceive(NotificationCenter.default.publisher(for: Engine.changed).receive(on: RunLoop.main)) { _ in Task { await load(first: false) } }
             .onChange(of: pick) { _, p in
                 run {
